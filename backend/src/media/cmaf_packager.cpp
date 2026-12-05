@@ -1,3 +1,4 @@
+#include <chrono>
 #include "media/cmaf_packager.hpp"
 
 #include "core/util.hpp"
@@ -84,7 +85,7 @@ void CmafPackager::on_box(std::string_view type, const uint8_t* box, size_t len)
             init_.insert(init_.end(), box, box + len);
             on_init_complete();
         } else {
-            spdlog::warn("[{}] unexpected box '{}' before moov, ignoring", cfg_.name, type);
+            SPDLOG_WARN("[{}] unexpected box '{}' before moov, ignoring", cfg_.name, type);
         }
         return;
     }
@@ -92,7 +93,7 @@ void CmafPackager::on_box(std::string_view type, const uint8_t* box, size_t len)
         moof_.assign(box, box + len);
     } else if (type == "mdat") {
         if (moof_.empty()) {
-            spdlog::warn("[{}] mdat without moof, dropping {} bytes", cfg_.name, len);
+            SPDLOG_WARN("[{}] mdat without moof, dropping {} bytes", cfg_.name, len);
             return;
         }
         on_fragment(moof_.data(), moof_.size(), box, len);
@@ -103,7 +104,7 @@ void CmafPackager::on_box(std::string_view type, const uint8_t* box, size_t len)
     } else if (type == "mfra" || type == "free" || type == "skip") {
         // trailing/padding boxes: ignored
     } else {
-        spdlog::debug("[{}] ignoring box '{}' ({} bytes)", cfg_.name, type, len);
+        SPDLOG_DEBUG("[{}] ignoring box '{}' ({} bytes)", cfg_.name, type, len);
     }
 }
 
@@ -113,21 +114,51 @@ void CmafPackager::on_init_complete() {
     if (auto t = moov ? mp4::parse_moov(moov, moov_len) : std::nullopt) {
         track_ = *t;
     } else {
-        spdlog::error("[{}] could not parse moov; durations will be estimated", cfg_.name);
+        SPDLOG_ERROR("[{}] could not parse moov; durations will be estimated", cfg_.name);
         track_.timescale = 1000;
     }
-    std::ofstream f(cfg_.out_dir / "init.mp4", std::ios::binary | std::ios::trunc);
+    current_init_uri_ = init_generation_ == 0 ? "init.mp4" : std::format("init_{}.mp4", init_generation_);
+    std::ofstream f(cfg_.out_dir / current_init_uri_, std::ios::binary | std::ios::trunc);
     f.write(reinterpret_cast<const char*>(init_.data()), static_cast<std::streamsize>(init_.size()));
     init_done_ = true;
-    spdlog::debug("[{}] init segment {} bytes, timescale {}, codec {}", cfg_.name, init_.size(),
-                  track_.timescale, track_.codec);
+    SPDLOG_DEBUG("[{}] init segment {} ({} bytes, timescale {}, codec {})", cfg_.name, current_init_uri_,
+                  init_.size(), track_.timescale, track_.codec);
     write_playlist(false);
+}
+
+void CmafPackager::begin_new_source() {
+    std::lock_guard lk(mu_);
+    if (finished_) return;
+    close_segment();
+    pending_.clear();
+    moof_.clear();
+    prefix_.clear();
+    init_.clear();
+    init_done_ = false;
+    ++init_generation_;
+    pending_discontinuity_ = true;
+    ++discontinuities_;
+    if (!gap_started_ms_) gap_started_ms_ = util::now_ms();
+    SPDLOG_INFO("[{}] new source attached (discontinuity #{})", cfg_.name, discontinuities_);
+}
+
+unsigned CmafPackager::discontinuity_count() const {
+    std::lock_guard lk(mu_);
+    return discontinuities_;
 }
 
 void CmafPackager::open_segment() {
     Segment s;
     s.index = next_index_++;
     s.filename = std::format("seg_{:06}.m4s", s.index);
+    s.init_uri = current_init_uri_;
+    if (pending_discontinuity_) {
+        s.discontinuity = true;
+        pending_discontinuity_ = false;
+        // Shift the PDT anchor by the wall-clock gap so PROGRAM-DATE-TIME stays truthful.
+        if (gap_started_ms_ && pdt_anchor_ms_) pdt_anchor_ms_ += util::now_ms() - gap_started_ms_;
+        gap_started_ms_ = 0;
+    }
     if (segments_.empty()) media_sequence_ = s.index;
     segments_.push_back(std::move(s));
     seg_file_.open(cfg_.out_dir / segments_.back().filename, std::ios::binary | std::ios::trunc);
@@ -203,12 +234,15 @@ void CmafPackager::on_fragment(const uint8_t* moof, size_t moof_len, const uint8
         metrics::M().packager_bytes_total->with({mode})->inc(static_cast<double>(p.size));
         if (cfg_.live) {
             // ingest-to-published latency: the newest input that could be in this part arrived at
-            // last_input_arrival_ms_; the part is on disk now. Covers demux/decode/encode/mux/write.
-            int64_t arrived = last_input_arrival_ms_.load(std::memory_order_relaxed);
-            if (arrived) {
-                double lat = static_cast<double>(util::now_ms() - arrived) / 1000.0;
-                if (lat >= 0 && lat < 60) metrics::M().live_part_latency->get()->observe(lat);
-            }
+            // last_input_arrival_us_; the part is on disk now. Covers demux/decode/encode/mux/write.
+            const int64_t now = std::chrono::duration_cast<std::chrono::microseconds>(
+                                    std::chrono::system_clock::now().time_since_epoch()).count();
+            int64_t arrived = last_input_arrival_us_.load(std::memory_order_relaxed);
+            int64_t muxed = last_mux_input_us_.load(std::memory_order_relaxed);
+            double e2e = arrived ? static_cast<double>(now - arrived) / 1e6 : -1;
+            double pkg = muxed ? static_cast<double>(now - muxed) / 1e6 : -1;
+            if (e2e >= 0 && e2e < 60) metrics::M().live_part_latency->get()->observe(e2e);
+            if (on_part_latency_ && (e2e >= 0 || pkg >= 0)) on_part_latency_(e2e, pkg);
         }
     }
 
@@ -220,13 +254,13 @@ void CmafPackager::finish() {
     if (finished_) return;
     finished_ = true;
     if (!init_done_) {
-        spdlog::warn("[{}] finished without receiving an init segment", cfg_.name);
+        SPDLOG_WARN("[{}] finished without receiving an init segment", cfg_.name);
         return;
     }
     close_segment();
     write_playlist(true);
     auto s = stats_unlocked();
-    spdlog::info("[{}] packaged {} segments, {:.2f}s, {} bytes", cfg_.name, segments_.size(), s.total_duration_s,
+    SPDLOG_INFO("[{}] packaged {} segments, {:.2f}s, {} bytes", cfg_.name, segments_.size(), s.total_duration_s,
                  s.total_bytes);
 }
 
@@ -258,7 +292,22 @@ void CmafPackager::write_playlist(bool final) {
         if (parts_enabled) pl += std::format("#EXT-X-PART-INF:PART-TARGET={:.3f}\n", part_target);
     }
     pl += std::format("#EXT-X-MEDIA-SEQUENCE:{}\n", media_sequence_);
-    pl += "#EXT-X-MAP:URI=\"init.mp4\"\n";
+    unsigned disc_seq = 0;
+    {
+        // discontinuities that fell out of the window still count toward DISCONTINUITY-SEQUENCE
+        unsigned in_window = 0;
+        for (size_t i = 1; i < segments_.size(); ++i) if (segments_[i].discontinuity) ++in_window;
+        disc_seq = discontinuities_ >= in_window ? discontinuities_ - in_window : 0;
+        if (pending_discontinuity_) disc_seq = disc_seq ? disc_seq - 1 : 0;   // not yet materialised
+    }
+    if (disc_seq) pl += std::format("#EXT-X-DISCONTINUITY-SEQUENCE:{}\n", disc_seq);
+    // EXT-X-MAP applies to all following segments until the next one; emit it before the first
+    // segment and again wherever the init changes (after a reconnect / format change).
+    std::string last_map;
+    if (segments_.empty()) {
+        pl += std::format("#EXT-X-MAP:URI=\"{}\"\n", current_init_uri_);
+        last_map = current_init_uri_;
+    }
     if (cfg_.live && pdt_anchor_ms_ && !segments_.empty())
         pl += std::format("#EXT-X-PROGRAM-DATE-TIME:{}\n",
                           util::iso8601(pdt_anchor_ms_ + static_cast<int64_t>(dropped_duration_s_ * 1000)));
@@ -267,6 +316,11 @@ void CmafPackager::write_playlist(bool final) {
     const size_t parts_from = segments_.size() > 3 ? segments_.size() - 3 : 0;
     for (size_t i = 0; i < segments_.size(); ++i) {
         const auto& s = segments_[i];
+        if (s.discontinuity && i > 0) pl += "#EXT-X-DISCONTINUITY\n";
+        if (s.init_uri != last_map) {
+            pl += std::format("#EXT-X-MAP:URI=\"{}\"\n", s.init_uri);
+            last_map = s.init_uri;
+        }
         if (parts_enabled && !final && i >= parts_from) {
             for (const auto& p : s.parts) {
                 pl += std::format("#EXT-X-PART:DURATION={:.5f},URI=\"{}\",BYTERANGE=\"{}@{}\"{}\n", p.duration_s,
@@ -302,7 +356,7 @@ void CmafPackager::atomic_write(const std::filesystem::path& p, const std::strin
     }
     std::error_code ec;
     std::filesystem::rename(tmp, p, ec);
-    if (ec) spdlog::error("[{}] failed to publish {}: {}", cfg_.name, p.string(), ec.message());
+    if (ec) SPDLOG_ERROR("[{}] failed to publish {}: {}", cfg_.name, p.string(), ec.message());
 }
 
 } // namespace vsp

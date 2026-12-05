@@ -2,27 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VspClient } from './lib/api'
 import { bridge } from './lib/bridge'
 import { useServerEvents } from './lib/events'
-import type { Job, JobProgressEvent, LiveStats, LiveStream, Playable, SystemInfo, Video } from './lib/types'
+import type { Job, JobProgressEvent, LiveEvent, LiveStats, LiveStream, Playable, SystemInfo, SystemSample, Video } from './lib/types'
 import Library from './components/Library'
 import UploadWizard from './components/UploadWizard'
 import Player from './components/Player'
 import Jobs from './components/Jobs'
 import Settings from './components/Settings'
 import Live, { liveToPlayable } from './components/Live'
+import PlaybackGrid from './components/PlaybackGrid'
 
-type View = 'library' | 'upload' | 'live' | 'jobs' | 'settings'
+type View = 'library' | 'upload' | 'grid' | 'jobs' | 'settings'
 
 const LS_SERVER = 'vsp.serverUrl'
 
 export default function App() {
   const [serverUrl, setServerUrl] = useState<string>(() => localStorage.getItem(LS_SERVER) || '')
-  const [view, setView] = useState<View>('library')
+  const [view, setView] = useState<View>('grid')
   const [videos, setVideos] = useState<Map<string, Video>>(new Map())
   const [jobs, setJobs] = useState<Map<string, Job>>(new Map())
   const [progress, setProgress] = useState<Map<string, JobProgressEvent>>(new Map())
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [live, setLive] = useState<Map<string, LiveStream>>(new Map())
   const [liveStats, setLiveStats] = useState<Map<string, LiveStats>>(new Map())
+  const [liveEvents, setLiveEvents] = useState<Map<string, LiveEvent[]>>(new Map())
+  const [systemStats, setSystemStats] = useState<SystemSample | undefined>(undefined)
   const [playing, setPlaying] = useState<Playable | null>(null)
   const [online, setOnline] = useState(false)
   const [error, setError] = useState<string>('')
@@ -31,6 +34,10 @@ export default function App() {
   const client = useMemo(() => (serverUrl ? new VspClient(serverUrl) : null), [serverUrl])
   const clientRef = useRef(client)
   clientRef.current = client
+
+  useEffect(() => {
+    setSystemStats(undefined)
+  }, [client])
 
   useEffect(() => {
     if (serverUrl) return
@@ -53,6 +60,8 @@ export default function App() {
       setJobs(new Map(j.jobs.map((x) => [x.id, x])))
       setSystem(s)
       setLive(new Map(l.streams.map((x) => [x.id, x])))
+      for (const st of l.streams)
+        c.liveEvents(st.id).then((r) => setLiveEvents((m) => new Map(m).set(st.id, r.events))).catch(() => {})
       setOnline(true)
       setError('')
     } catch (e) {
@@ -83,9 +92,22 @@ export default function App() {
         const merged = { ...prev, ...s, ingest_url: prev?.ingest_url, ingest_server: prev?.ingest_server }
         return new Map(m).set(s.id, merged as LiveStream)
       })
-      setPlaying((p) => (p && p.live && (p.id === s.current_video_id) ? (s.status === 'live' ? liveToPlayable({ ...s }) : null) : p))
-      if (s.status !== 'live') setLiveStats((m) => { const n = new Map(m); n.delete(s.id); return n })
+      // keep the player open through reconnects; close only when the session really ends
+      setPlaying((p) => (p && p.live && p.live_stream_id === s.id
+        ? (s.status === 'idle' || s.status === 'error' ? null : s.status === 'live' ? liveToPlayable({ ...s }) : p)
+        : p))
+      if (s.status === 'idle' || s.status === 'error') setLiveStats((m) => { const n = new Map(m); n.delete(s.id); return n })
     },
+    onLiveEvent: (e) => {
+      if (!e.stream_id) return
+      setLiveEvents((m) => {
+        const n = new Map(m)
+        const list = [...(n.get(e.stream_id!) ?? []), e].slice(-200)
+        n.set(e.stream_id!, list)
+        return n
+      })
+    },
+    onSystemStats: (s) => setSystemStats(s),
     onLiveDeleted: (id) => setLive((m) => { const n = new Map(m); n.delete(id); return n }),
     onLiveStats: (st) => setLiveStats((m) => new Map(m).set(st.stream_id, st)),
     onVideoDeleted: (id) =>
@@ -100,6 +122,7 @@ export default function App() {
 
   useEffect(() => {
     if (sseConnected) refresh()
+    else setSystemStats(undefined)
   }, [sseConnected, refresh])
 
   const videoList = useMemo(
@@ -107,7 +130,8 @@ export default function App() {
     [videos]
   )
   const liveList = useMemo(() => [...live.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)), [live])
-  const liveCount = useMemo(() => liveList.filter((s) => s.status === 'live').length, [liveList])
+  const liveCount = useMemo(() => liveList.filter((s) => s.status === 'live' || s.status === 'reconnecting' || s.status === 'connecting').length, [liveList])
+  const liveTrouble = useMemo(() => liveList.some((s) => s.status === 'reconnecting' || s.status === 'error'), [liveList])
   const activeJobs = useMemo(
     () => [...jobs.values()].filter((j) => j.status === 'queued' || j.status === 'running').length,
     [jobs]
@@ -123,7 +147,7 @@ export default function App() {
         <nav>
           <NavItem active={view === 'library'} onClick={() => setView('library')} icon="▣" label="Library" count={videos.size} />
           <NavItem active={view === 'upload'} onClick={() => setView('upload')} icon="⤒" label="Upload" />
-          <NavItem active={view === 'live'} onClick={() => setView('live')} icon="●" label="Live" count={liveCount || undefined} hot={liveCount > 0} />
+          <NavItem active={view === 'grid'} onClick={() => setView('grid')} icon="▦" label="Live" count={liveCount || undefined} hot={liveCount > 0} warn={liveTrouble} />
           <NavItem active={view === 'jobs'} onClick={() => setView('jobs')} icon="⚙" label="Jobs" count={activeJobs || undefined} />
           <NavItem active={view === 'settings'} onClick={() => setView('settings')} icon="⚒" label="Settings" />
         </nav>
@@ -167,13 +191,17 @@ export default function App() {
             }}
           />
         )}
-        {client && view === 'live' && (
-          <Live client={client} system={system} streams={liveList} stats={liveStats} onPlay={(p) => setPlaying(p)} onRefresh={refresh} />
+        {client && (
+          <div hidden={view !== 'grid'}>
+            <PlaybackGrid key={client.baseUrl} client={client} streams={liveList} stats={liveStats} system={systemStats} onPlay={setPlaying} onRefresh={refresh}
+              otlpEndpoint={system?.observability?.tracing ? system.observability.otlp_endpoint_public || system.observability.otlp_endpoint : undefined} />
+          </div>
         )}
         {client && view === 'jobs' && (
           <Jobs client={client} jobs={[...jobs.values()]} videos={videos} progress={progress} onRefresh={refresh} />
         )}
         {view === 'settings' && (
+          <>
           <Settings
             serverUrl={serverUrl}
             system={system}
@@ -183,6 +211,9 @@ export default function App() {
               setOnline(false)
             }}
           />
+          {client && <Live client={client} system={system} streams={liveList} stats={liveStats} events={liveEvents}
+            systemStats={systemStats} onPlay={setPlaying} onRefresh={refresh} />}
+          </>
         )}
       </main>
 
@@ -208,10 +239,10 @@ function videoToPlayable(v: Video): Playable {
   }
 }
 
-function NavItem(props: { active: boolean; onClick: () => void; icon: string; label: string; count?: number; hot?: boolean }) {
+function NavItem(props: { active: boolean; onClick: () => void; icon: string; label: string; count?: number; hot?: boolean; warn?: boolean }) {
   return (
     <button className={`nav-item ${props.active ? 'active' : ''}`} onClick={props.onClick}>
-      <span className={`nav-icon ${props.hot ? 'hot' : ''}`}>{props.icon}</span>
+      <span className={`nav-icon ${props.warn ? 'warn' : props.hot ? 'hot' : ''}`}>{props.icon}</span>
       <span>{props.label}</span>
       {props.count !== undefined && <span className="nav-count">{props.count}</span>}
     </button>

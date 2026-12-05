@@ -128,12 +128,21 @@ Not yet produced: HEVC/AV1 ladders, DASH manifests, subtitles/WebVTT, multi-audi
 
 | Protocol | Status | Notes |
 |---|---|---|
-| RTMP (publish) | ✅ | Native server on port 1935, `rtmp://host:1935/live/<stream-key>`. Tested with GStreamer `rtmp2sink`; OBS/ffmpeg use the same simple handshake and command set. |
+| RTMP (publish / push) | ✅ | Native server on port 1935, `rtmp://host:1935/live/<stream-key>`. Tested with GStreamer `rtmp2sink`; OBS/ffmpeg use the same simple handshake and command set. |
+| RTSP (pull) | ✅ | `rtspsrc` client: RTSP 1.0 over TCP-interleaved, UDP or UDP multicast, basic/digest auth in the URL, `rtsps://` (TLS). Configurable jitter buffer (`rtsp_latency_ms`), automatic reconnect with exponential backoff, in-place handling of mid-stream resolution / frame-rate / codec changes. |
 | RTMPS | ❌ | terminate TLS in front (stunnel/nginx stream) for now |
 | Enhanced RTMP (HEVC/AV1/VP9 FourCC) | ❌ | `flvdemux` support pending |
-| SRT, RTSP, WHIP/WebRTC | ❌ | elements available (`srtsrc`, `rtspsrc`); planned |
+| SRT, WHIP/WebRTC | ❌ | elements available (`srtsrc`, `webrtcsrc`); planned |
 
-Live codecs in FLV:
+RTSP defaults to TCP only. In Settings or via `rtsp_transport`, select `auto` to allow UDP
+unicast, UDP multicast and TCP; the other supported combinations are `tcp+udp` (or `udp+tcp`),
+`udp+udp-mcast` and `tcp+udp-mcast`. GStreamer negotiates in UDP, multicast, TCP order regardless
+of the order in a combination. Transport choice does not guarantee codec support or fix missing
+plugins. Stop and restart an existing stream after changing its settings.
+VLC `#rtp{sdp=rtsp://...}` uses an RTSP control endpoint with RTP over UDP: select `udp` or `auto`,
+not TCP-only. H.264 video and AAC audio from this VLC output were tested through LL-HLS.
+
+Live codecs in FLV (RTMP):
 
 | Track | Codec | Handling |
 |---|---|---|
@@ -142,7 +151,19 @@ Live codecs in FLV:
 | Audio | AAC | ✅ remuxed as-is |
 | Audio | MP3, Speex, Nellymoser, ADPCM, PCM | 🟡 decoded and re-encoded to AAC |
 
-Publisher guidance: keyframe interval = live segment length (2 s default), no B-frames / zerolatency, CBR.
+Live codecs over RTP (RTSP), keyed by the SDP `encoding-name`:
+
+| Track | SDP encoding | Depayloader | Handling |
+|---|---|---|---|
+| Video | `H264` | `rtph264depay` | ✅ passthrough tier + decoded (NVDEC) for ABR tiers |
+| Video | `H265` | `rtph265depay` | 🟡 decoded and re-encoded to H.264 tiers (no passthrough; HLS source tier would need fMP4 `hvc1`) |
+| Video | `MP4V-ES`, `JPEG`, `VP8`, `VP9` | `rtpmp4vdepay`, `rtpjpegdepay`, `rtpvp8depay`, `rtpvp9depay` | 🟡 decoded and re-encoded |
+| Audio | `MPEG4-GENERIC`, `MP4A-LATM` (AAC) | `rtpmp4gdepay`, `rtpmp4adepay` | ✅ remuxed as-is |
+| Audio | `PCMU`, `PCMA`, `L16`, `OPUS`, `MPA`, `G726` | `rtppcmudepay`, … | 🟡 decoded and re-encoded to AAC |
+
+Typical IP cameras (ONVIF profile S/T) send `H264` + `PCMU`/`MPEG4-GENERIC`, which lands in the ✅ rows.
+
+Publisher / camera guidance: keyframe interval = live segment length (2 s default), no B-frames / zerolatency, CBR. Cameras with a 4 s+ GOP work but segments stretch to the GOP (watch `vsp_live_source_gop_seconds`).
 Output is the same LL-HLS/CMAF as VOD with `CAN-BLOCK-RELOAD`, 500 ms parts and `EXT-X-PROGRAM-DATE-TIME`.
 
 ---

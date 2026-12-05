@@ -4,6 +4,7 @@
   "description": "Video Streaming Platform desktop client: upload, pre-process and watch LL-HLS streams",
   "main": "./out/main/index.js",
   "author": "vsp",
+  "homepage": "https://github.com/delgemoon/video_streaming",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -11,8 +12,9 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "start": "electron-vite preview",
+    "test": "node --test tests/system-metrics.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "package": "electron-vite build && electron-builder --linux AppImage deb"
+    "package": "electron-vite build && electron-builder"
   },
   "dependencies": {
     "hls.js": "^1.7.4",
@@ -38,7 +40,11 @@
     "files": [
       "out/**"
     ],
+    "win": {
+      "target": ["nsis"]
+    },
     "linux": {
+      "maintainer": "delgemoon <delgemoon@users.noreply.github.com>",
       "category": "AudioVideo",
       "target": [
         "AppImage",

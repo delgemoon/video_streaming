@@ -20,7 +20,7 @@
  },
  "panels": [
   {
-   "id": 222,
+   "id": 261,
    "type": "stat",
    "title": "CPU",
    "description": "",
@@ -42,7 +42,7 @@
      },
      "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m]))",
      "legendFormat": "",
-     "refId": "R223"
+     "refId": "R262"
     }
    ],
    "fieldConfig": {
@@ -82,7 +82,7 @@
    }
   },
   {
-   "id": 224,
+   "id": 263,
    "type": "stat",
    "title": "Load (1m)",
    "description": "",
@@ -104,7 +104,7 @@
      },
      "expr": "node_load1",
      "legendFormat": "",
-     "refId": "R225"
+     "refId": "R264"
     }
    ],
    "fieldConfig": {
@@ -136,7 +136,7 @@
    }
   },
   {
-   "id": 226,
+   "id": 265,
    "type": "stat",
    "title": "Mem used",
    "description": "",
@@ -158,7 +158,7 @@
      },
      "expr": "1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes",
      "legendFormat": "",
-     "refId": "R227"
+     "refId": "R266"
     }
    ],
    "fieldConfig": {
@@ -198,7 +198,7 @@
    }
   },
   {
-   "id": 228,
+   "id": 267,
    "type": "stat",
    "title": "Root disk free",
    "description": "",
@@ -220,7 +220,7 @@
      },
      "expr": "node_filesystem_avail_bytes{mountpoint=\"/\",fstype!=\"tmpfs\"}",
      "legendFormat": "",
-     "refId": "R229"
+     "refId": "R268"
     }
    ],
    "fieldConfig": {
@@ -252,7 +252,7 @@
    }
   },
   {
-   "id": 230,
+   "id": 269,
    "type": "stat",
    "title": "GPU util",
    "description": "",
@@ -274,7 +274,7 @@
      },
      "expr": "max(nvidia_gpu_utilization_ratio)",
      "legendFormat": "",
-     "refId": "R231"
+     "refId": "R270"
     }
    ],
    "fieldConfig": {
@@ -306,7 +306,7 @@
    }
   },
   {
-   "id": 232,
+   "id": 271,
    "type": "stat",
    "title": "NVENC util",
    "description": "",
@@ -328,7 +328,7 @@
      },
      "expr": "max(nvidia_gpu_encoder_utilization_ratio)",
      "legendFormat": "",
-     "refId": "R233"
+     "refId": "R272"
     }
    ],
    "fieldConfig": {
@@ -368,7 +368,7 @@
    }
   },
   {
-   "id": 234,
+   "id": 273,
    "type": "stat",
    "title": "NVDEC util",
    "description": "",
@@ -390,7 +390,7 @@
      },
      "expr": "max(nvidia_gpu_decoder_utilization_ratio)",
      "legendFormat": "",
-     "refId": "R235"
+     "refId": "R274"
     }
    ],
    "fieldConfig": {
@@ -422,7 +422,7 @@
    }
   },
   {
-   "id": 236,
+   "id": 275,
    "type": "stat",
    "title": "GPU temp",
    "description": "",
@@ -444,7 +444,7 @@
      },
      "expr": "max(nvidia_gpu_temperature_celsius)",
      "legendFormat": "",
-     "refId": "R237"
+     "refId": "R276"
     }
    ],
    "fieldConfig": {
@@ -484,9 +484,9 @@
    }
   },
   {
-   "id": 238,
+   "id": 277,
    "type": "row",
-   "title": "CPU & memory",
+   "title": "As seen by vsp-server (in-process sampler, works without node_exporter / nvidia exporter)",
    "collapsed": false,
    "gridPos": {
     "w": 24,
@@ -497,16 +497,16 @@
    "panels": []
   },
   {
-   "id": 240,
+   "id": 280,
    "type": "timeseries",
-   "title": "CPU by mode",
-   "description": "",
+   "title": "CPU: host vs vsp-server",
+   "description": "process can exceed 100% (sum over threads)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "w": 12,
+    "w": 8,
     "h": 8,
     "x": 0,
     "y": 5
@@ -517,89 +517,23 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(node_cpu_seconds_total{mode!=\"idle\"}[1m])) by (mode) / count(node_cpu_seconds_total{mode=\"idle\"})",
-     "legendFormat": "{{mode}}",
-     "refId": "R239"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percentunit",
-     "custom": {
-      "lineWidth": 1,
-      "fillOpacity": 12,
-      "stacking": {
-       "mode": "normal"
-      },
-      "showPoints": "never"
-     },
-     "min": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom",
-     "calcs": [
-      "mean",
-      "max",
-      "lastNotNull"
-     ]
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 244,
-   "type": "timeseries",
-   "title": "Memory",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 12,
-    "y": 5
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
-     "legendFormat": "used",
-     "refId": "R241"
+     "expr": "vsp_system_cpu_percent{scope=\"host\"}",
+     "legendFormat": "host",
+     "refId": "R278"
     },
     {
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "node_memory_Cached_bytes",
-     "legendFormat": "cache",
-     "refId": "R242"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "process_resident_memory_bytes{job=\"vsp-server\"}",
+     "expr": "vsp_system_cpu_percent{scope=\"process\"}",
      "legendFormat": "vsp-server",
-     "refId": "R243"
+     "refId": "R279"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "bytes",
+     "unit": "percent",
      "custom": {
       "lineWidth": 1,
       "fillOpacity": 8,
@@ -629,32 +563,19 @@
    }
   },
   {
-   "id": 245,
-   "type": "row",
-   "title": "GPU",
-   "collapsed": false,
-   "gridPos": {
-    "w": 24,
-    "h": 1,
-    "x": 0,
-    "y": 13
-   },
-   "panels": []
-  },
-  {
-   "id": 250,
+   "id": 284,
    "type": "timeseries",
-   "title": "GPU engines",
+   "title": "GPU via NVML",
    "description": "",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "w": 12,
+    "w": 8,
     "h": 8,
-    "x": 0,
-    "y": 14
+    "x": 8,
+    "y": 5
    },
    "targets": [
     {
@@ -662,36 +583,27 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nvidia_gpu_utilization_ratio",
+     "expr": "vsp_gpu_utilization_ratio",
      "legendFormat": "sm {{gpu}}",
-     "refId": "R246"
+     "refId": "R281"
     },
     {
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nvidia_gpu_encoder_utilization_ratio",
+     "expr": "vsp_gpu_encoder_utilization_ratio",
      "legendFormat": "nvenc {{gpu}}",
-     "refId": "R247"
+     "refId": "R282"
     },
     {
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nvidia_gpu_decoder_utilization_ratio",
+     "expr": "vsp_gpu_decoder_utilization_ratio",
      "legendFormat": "nvdec {{gpu}}",
-     "refId": "R248"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_memory_utilization_ratio",
-     "legendFormat": "mem bw {{gpu}}",
-     "refId": "R249"
+     "refId": "R283"
     }
    ],
    "fieldConfig": {
@@ -726,19 +638,19 @@
    }
   },
   {
-   "id": 253,
+   "id": 287,
    "type": "timeseries",
-   "title": "GPU memory",
+   "title": "GPU memory & temperature",
    "description": "",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "w": 6,
+    "w": 8,
     "h": 8,
-    "x": 12,
-    "y": 14
+    "x": 16,
+    "y": 5
    },
    "targets": [
     {
@@ -746,159 +658,18 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nvidia_gpu_memory_used_bytes",
-     "legendFormat": "used {{gpu}}",
-     "refId": "R251"
+     "expr": "vsp_gpu_memory_used_bytes",
+     "legendFormat": "mem {{gpu}} (bytes)",
+     "refId": "R285"
     },
     {
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nvidia_gpu_memory_total_bytes",
-     "legendFormat": "total {{gpu}}",
-     "refId": "R252"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bytes",
-     "custom": {
-      "lineWidth": 1,
-      "fillOpacity": 8,
-      "stacking": {
-       "mode": "none"
-      },
-      "showPoints": "never"
-     },
-     "min": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom",
-     "calcs": [
-      "mean",
-      "max",
-      "lastNotNull"
-     ]
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 256,
-   "type": "timeseries",
-   "title": "Power",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "w": 6,
-    "h": 8,
-    "x": 18,
-    "y": 14
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_power_watts",
-     "legendFormat": "draw {{gpu}}",
-     "refId": "R254"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_power_limit_watts",
-     "legendFormat": "limit {{gpu}}",
-     "refId": "R255"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "watt",
-     "custom": {
-      "lineWidth": 1,
-      "fillOpacity": 8,
-      "stacking": {
-       "mode": "none"
-      },
-      "showPoints": "never"
-     },
-     "min": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom",
-     "calcs": [
-      "mean",
-      "max",
-      "lastNotNull"
-     ]
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 260,
-   "type": "timeseries",
-   "title": "NVENC sessions & fps",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 0,
-    "y": 22
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_encoder_sessions",
-     "legendFormat": "sessions {{gpu}}",
-     "refId": "R257"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_encoder_average_fps",
-     "legendFormat": "avg fps {{gpu}}",
-     "refId": "R258"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_encoder_average_latency_microseconds / 1000",
-     "legendFormat": "avg latency ms {{gpu}}",
-     "refId": "R259"
+     "expr": "vsp_gpu_temperature_celsius",
+     "legendFormat": "temp {{gpu}} (\u00b0C)",
+     "refId": "R286"
     }
    ],
    "fieldConfig": {
@@ -933,88 +704,22 @@
    }
   },
   {
-   "id": 263,
-   "type": "timeseries",
-   "title": "GPU clocks",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 12,
-    "y": 22
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_clock_sm_hertz",
-     "legendFormat": "sm {{gpu}}",
-     "refId": "R261"
-    },
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "nvidia_gpu_clock_mem_hertz",
-     "legendFormat": "mem {{gpu}}",
-     "refId": "R262"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "hertz",
-     "custom": {
-      "lineWidth": 1,
-      "fillOpacity": 8,
-      "stacking": {
-       "mode": "none"
-      },
-      "showPoints": "never"
-     },
-     "min": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom",
-     "calcs": [
-      "mean",
-      "max",
-      "lastNotNull"
-     ]
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 264,
+   "id": 288,
    "type": "row",
-   "title": "Disk & network",
+   "title": "CPU & memory",
    "collapsed": false,
    "gridPos": {
     "w": 24,
     "h": 1,
     "x": 0,
-    "y": 30
+    "y": 13
    },
    "panels": []
   },
   {
-   "id": 267,
+   "id": 290,
    "type": "timeseries",
-   "title": "Disk throughput",
+   "title": "CPU by mode",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -1024,7 +729,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 31
+    "y": 14
    },
    "targets": [
     {
@@ -1032,23 +737,89 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(node_disk_read_bytes_total[1m]))",
-     "legendFormat": "read",
-     "refId": "R265"
+     "expr": "sum(rate(node_cpu_seconds_total{mode!=\"idle\"}[1m])) by (mode) / count(node_cpu_seconds_total{mode=\"idle\"})",
+     "legendFormat": "{{mode}}",
+     "refId": "R289"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 12,
+      "stacking": {
+       "mode": "normal"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 294,
+   "type": "timeseries",
+   "title": "Memory",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 14
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+     "legendFormat": "used",
+     "refId": "R291"
     },
     {
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(node_disk_written_bytes_total[1m]))",
-     "legendFormat": "write",
-     "refId": "R266"
+     "expr": "node_memory_Cached_bytes",
+     "legendFormat": "cache",
+     "refId": "R292"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "process_resident_memory_bytes{job=\"vsp-server\"}",
+     "legendFormat": "vsp-server",
+     "refId": "R293"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "Bps",
+     "unit": "bytes",
      "custom": {
       "lineWidth": 1,
       "fillOpacity": 8,
@@ -1078,9 +849,22 @@
    }
   },
   {
-   "id": 269,
+   "id": 295,
+   "type": "row",
+   "title": "GPU",
+   "collapsed": false,
+   "gridPos": {
+    "w": 24,
+    "h": 1,
+    "x": 0,
+    "y": 22
+   },
+   "panels": []
+  },
+  {
+   "id": 300,
    "type": "timeseries",
-   "title": "Disk IO time",
+   "title": "GPU engines",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -1089,8 +873,8 @@
    "gridPos": {
     "w": 12,
     "h": 8,
-    "x": 12,
-    "y": 31
+    "x": 0,
+    "y": 23
    },
    "targets": [
     {
@@ -1098,9 +882,36 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(node_disk_io_time_seconds_total[1m])) by (device)",
-     "legendFormat": "{{device}}",
-     "refId": "R268"
+     "expr": "nvidia_gpu_utilization_ratio",
+     "legendFormat": "sm {{gpu}}",
+     "refId": "R296"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_encoder_utilization_ratio",
+     "legendFormat": "nvenc {{gpu}}",
+     "refId": "R297"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_decoder_utilization_ratio",
+     "legendFormat": "nvdec {{gpu}}",
+     "refId": "R298"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_memory_utilization_ratio",
+     "legendFormat": "mem bw {{gpu}}",
+     "refId": "R299"
     }
    ],
    "fieldConfig": {
@@ -1135,7 +946,416 @@
    }
   },
   {
-   "id": 272,
+   "id": 303,
+   "type": "timeseries",
+   "title": "GPU memory",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 6,
+    "h": 8,
+    "x": 12,
+    "y": 23
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_memory_used_bytes",
+     "legendFormat": "used {{gpu}}",
+     "refId": "R301"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_memory_total_bytes",
+     "legendFormat": "total {{gpu}}",
+     "refId": "R302"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 306,
+   "type": "timeseries",
+   "title": "Power",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 6,
+    "h": 8,
+    "x": 18,
+    "y": 23
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_power_watts",
+     "legendFormat": "draw {{gpu}}",
+     "refId": "R304"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_power_limit_watts",
+     "legendFormat": "limit {{gpu}}",
+     "refId": "R305"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "watt",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 310,
+   "type": "timeseries",
+   "title": "NVENC sessions & fps",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 31
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_encoder_sessions",
+     "legendFormat": "sessions {{gpu}}",
+     "refId": "R307"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_encoder_average_fps",
+     "legendFormat": "avg fps {{gpu}}",
+     "refId": "R308"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_encoder_average_latency_microseconds / 1000",
+     "legendFormat": "avg latency ms {{gpu}}",
+     "refId": "R309"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 313,
+   "type": "timeseries",
+   "title": "GPU clocks",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 31
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_clock_sm_hertz",
+     "legendFormat": "sm {{gpu}}",
+     "refId": "R311"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "nvidia_gpu_clock_mem_hertz",
+     "legendFormat": "mem {{gpu}}",
+     "refId": "R312"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "hertz",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 314,
+   "type": "row",
+   "title": "Disk & network",
+   "collapsed": false,
+   "gridPos": {
+    "w": 24,
+    "h": 1,
+    "x": 0,
+    "y": 39
+   },
+   "panels": []
+  },
+  {
+   "id": 317,
+   "type": "timeseries",
+   "title": "Disk throughput",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 40
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(node_disk_read_bytes_total[1m]))",
+     "legendFormat": "read",
+     "refId": "R315"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(node_disk_written_bytes_total[1m]))",
+     "legendFormat": "write",
+     "refId": "R316"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 319,
+   "type": "timeseries",
+   "title": "Disk IO time",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 40
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(node_disk_io_time_seconds_total[1m])) by (device)",
+     "legendFormat": "{{device}}",
+     "refId": "R318"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 322,
    "type": "timeseries",
    "title": "Network",
    "description": "",
@@ -1147,7 +1367,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 39
+    "y": 48
    },
    "targets": [
     {
@@ -1157,7 +1377,7 @@
      },
      "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[1m]))*8",
      "legendFormat": "rx",
-     "refId": "R270"
+     "refId": "R320"
     },
     {
      "datasource": {
@@ -1166,7 +1386,7 @@
      },
      "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[1m]))*8",
      "legendFormat": "tx",
-     "refId": "R271"
+     "refId": "R321"
     }
    ],
    "fieldConfig": {
@@ -1201,7 +1421,7 @@
    }
   },
   {
-   "id": 274,
+   "id": 324,
    "type": "timeseries",
    "title": "Filesystem free",
    "description": "",
@@ -1213,7 +1433,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 39
+    "y": 48
    },
    "targets": [
     {
@@ -1223,7 +1443,7 @@
      },
      "expr": "node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"}",
      "legendFormat": "{{mountpoint}}",
-     "refId": "R273"
+     "refId": "R323"
     }
    ],
    "fieldConfig": {

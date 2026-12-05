@@ -1,4 +1,4 @@
-import type { Job, LiveStream, SystemInfo, TranscodeOptions, Video } from './types'
+import type { Job, LiveEvent, LiveStream, SystemInfo, SystemSample, TranscodeOptions, Video } from './types'
 
 export class ApiError extends Error {
   constructor(
@@ -73,11 +73,34 @@ export class VspClient {
   listLive(): Promise<{ streams: LiveStream[]; enabled: boolean }> {
     return this.json('/api/live')
   }
-  createLive(data: { name: string; record: boolean; renditions?: string[] }): Promise<LiveStream> {
+  createLive(data: {
+    name: string
+    record: boolean
+    renditions?: string[]
+    source_type?: 'rtmp' | 'rtsp'
+    source_url?: string
+    rtsp_transport?: string
+    rtsp_latency_ms?: number
+    output_height?: number
+    output_fps?: number
+    enabled?: boolean
+  }): Promise<LiveStream> {
     return this.json('/api/live', { method: 'POST', body: JSON.stringify(data) })
   }
-  updateLive(id: string, data: { name?: string; record?: boolean; renditions?: string[] }): Promise<LiveStream> {
+  updateLive(
+    id: string,
+    data: { name?: string; record?: boolean; renditions?: string[]; source_url?: string; rtsp_transport?: string; rtsp_latency_ms?: number; output_height?: number; output_fps?: number }
+  ): Promise<LiveStream> {
     return this.json(`/api/live/${id}`, { method: 'PATCH', body: JSON.stringify(data) })
+  }
+  startLive(id: string): Promise<LiveStream> {
+    return this.json(`/api/live/${id}/start`, { method: 'POST' })
+  }
+  liveEvents(id: string): Promise<{ events: LiveEvent[]; pipeline: string[] }> {
+    return this.json(`/api/live/${id}/events`)
+  }
+  systemStats(): Promise<SystemSample> {
+    return this.json('/api/system/stats')
   }
   rotateLiveKey(id: string): Promise<LiveStream> {
     return this.json(`/api/live/${id}/key`, { method: 'POST' })

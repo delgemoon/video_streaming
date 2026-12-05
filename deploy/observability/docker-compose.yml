@@ -4,7 +4,7 @@
 #   Grafana   http://localhost:3000   (admin / vsp)
 #   Prometheus http://localhost:9090
 #
-# vsp-server must run on the host (it needs the GPU and GStreamer); the containers reach it via
+# vsp-server can run natively or via the root Compose file (Linux host networking); this stack reaches it via
 # host.docker.internal. Start it with tracing enabled:
 #   vsp-server --otlp-endpoint http://127.0.0.1:4318/v1/traces
 

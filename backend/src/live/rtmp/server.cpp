@@ -22,7 +22,7 @@ void Server::start() {
     acceptor_->set_option(asio::socket_base::reuse_address(true));
     acceptor_->bind(ep);
     acceptor_->listen(asio::socket_base::max_listen_connections);
-    spdlog::info("RTMP ingest listening on rtmp://{}:{}/<app>/<stream-key>", host_, port_);
+    SPDLOG_INFO("RTMP ingest listening on rtmp://{}:{}/<app>/<stream-key>", host_, port_);
     asio::co_spawn(ioc_, listen(), asio::detached);
 }
 
@@ -34,7 +34,7 @@ asio::awaitable<void> Server::listen() {
         auto [ec, socket] = co_await acceptor.async_accept(asio::as_tuple(asio::use_awaitable));
         if (ec) {
             if (ec == asio::error::operation_aborted) co_return;
-            spdlog::warn("rtmp accept: {}", ec.message());
+            SPDLOG_WARN("rtmp accept: {}", ec.message());
             continue;
         }
         boost::system::error_code sec;

@@ -1,5 +1,6 @@
 // Unit tests for the ISOBMFF parser using hand-built boxes (no GStreamer needed).
 #include "media/mp4_box.hpp"
+#include <boost/test/unit_test.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -10,14 +11,7 @@ using namespace vsp::mp4;
 
 namespace {
 
-int failures = 0;
-#define CHECK(cond)                                                                                     \
-    do {                                                                                                \
-        if (!(cond)) {                                                                                  \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                 \
-            ++failures;                                                                                 \
-        }                                                                                               \
-    } while (0)
+#define CHECK(cond) BOOST_CHECK(cond)
 
 void put32(std::vector<uint8_t>& v, uint32_t x) {
     v.push_back(x >> 24); v.push_back(x >> 16); v.push_back(x >> 8); v.push_back(x);
@@ -111,7 +105,7 @@ std::vector<uint8_t> make_moof(uint32_t samples, uint32_t default_dur, bool per_
 
 } // namespace
 
-int main() {
+BOOST_AUTO_TEST_CASE(box_headers) {
     // header parsing
     {
         std::vector<uint8_t> b = box("ftyp", {1, 2, 3, 4});
@@ -122,7 +116,8 @@ int main() {
         auto hl = parse_box_header(large.data(), large.size());
         CHECK(hl && hl->size == 24 && hl->header_size == 16);
     }
-    // moov video
+}
+BOOST_AUTO_TEST_CASE(video_track_metadata) {
     {
         auto moov = make_moov_video();
         auto t = parse_moov(moov.data(), moov.size());
@@ -134,7 +129,8 @@ int main() {
             CHECK(t->trex_default_duration == 3000);
         }
     }
-    // moov audio (v1 mdhd + esds)
+}
+BOOST_AUTO_TEST_CASE(audio_track_metadata) {
     {
         auto moov = make_moov_audio();
         auto t = parse_moov(moov.data(), moov.size());
@@ -145,7 +141,8 @@ int main() {
             CHECK(t->codec == "mp4a.40.2");
         }
     }
-    // moof durations
+}
+BOOST_AUTO_TEST_CASE(fragment_durations_and_sync_samples) {
     {
         TrackInfo track;
         track.timescale = 90000;
@@ -160,7 +157,8 @@ int main() {
         CHECK(fi2.duration_ticks == 100 + 101 + 102);
         CHECK(!fi2.first_sample_is_sync);
     }
-    // path walking + find_box
+}
+BOOST_AUTO_TEST_CASE(nested_box_paths) {
     {
         auto moov = make_moov_video();
         size_t len = 0;
@@ -169,10 +167,35 @@ int main() {
         CHECK(find_box(moov.data(), moov.size(), "nope", nullptr) == nullptr);
     }
 
-    if (failures) {
-        std::printf("%d failure(s)\n", failures);
-        return 1;
-    }
-    std::printf("all mp4 box tests passed\n");
-    return 0;
+}
+
+BOOST_AUTO_TEST_CASE(invalid_and_truncated_box_headers) {
+    BOOST_CHECK(!parse_box_header(nullptr, 0));
+    auto invalid = box("free", {});
+    invalid[3] = 4;
+    BOOST_CHECK(!parse_box_header(invalid.data(), invalid.size()));
+    auto large = box("mdat", {});
+    large[3] = 1;
+    BOOST_CHECK(!parse_box_header(large.data(), large.size()));
+    auto to_end = box("mdat", {1, 2, 3});
+    to_end[3] = 0;
+    auto header = parse_box_header(to_end.data(), to_end.size());
+    BOOST_REQUIRE(header);
+    BOOST_CHECK_EQUAL(header->size, to_end.size());
+    const uint8_t bytes[] = {1, 2, 3, 4, 5, 6, 7, 8};
+    BOOST_CHECK_EQUAL(be16(bytes), 0x0102);
+    BOOST_CHECK_EQUAL(be32(bytes), 0x01020304);
+    BOOST_CHECK_EQUAL(be64(bytes), 0x0102030405060708ULL);
+}
+
+BOOST_AUTO_TEST_CASE(box_iteration_stops_at_boundary_or_callback) {
+    auto data = cat({box("free", {}), box("mdat", {1, 2, 3})});
+    unsigned seen = 0;
+    for_each_box(data.data(), data.size(), [&](auto, auto, auto) { ++seen; return false; });
+    BOOST_CHECK_EQUAL(seen, 1);
+    seen = 0;
+    for_each_box(data.data(), data.size() - 1, [&](auto, auto, auto) { ++seen; return true; });
+    BOOST_CHECK_EQUAL(seen, 1);
+    BOOST_CHECK(!parse_moov(data.data(), 3));
+    BOOST_CHECK(find_path(data.data(), data.size(), {"trak", "mdia"}, nullptr) == nullptr);
 }

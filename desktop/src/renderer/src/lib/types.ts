@@ -84,6 +84,10 @@ export interface SystemInfo {
   }
   live?: {
     enabled: boolean
+    sources?: LiveSourceType[]
+    reconnect_backoff_max_s?: number
+    rtmp_grace_s?: number
+    stall_timeout_s?: number
     rtmp_port: number
     rtmp_app: string
     segment_ms: number
@@ -102,22 +106,88 @@ export interface JobProgressEvent {
   playable: boolean
 }
 
-export type LiveStatus = 'idle' | 'live'
+export type LiveStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'error'
+export type LiveSourceType = 'rtmp' | 'rtsp'
+
+export interface StageLatency {
+  p50_s: number
+  last_s: number
+  samples: number
+}
+
+export interface GpuSample {
+  index: number
+  name: string
+  utilization: number | null
+  encoder: number | null
+  decoder: number | null
+  memory_used: number | null
+  memory_total: number | null
+  temperature_c: number | null
+  encoder_sessions: number | null
+}
+
+export interface SystemSample {
+  process_cpu_percent: number
+  host_cpu_percent: number
+  cores: number
+  process_rss_bytes: number
+  gpu_available: boolean
+  gpus: GpuSample[]
+  sampled_at: string
+}
 
 export interface LiveStats {
   stream_id: string
+  state: LiveStatus
+  source_type: LiveSourceType
   bytes_in: number
   video_frames: number
   encode_fps: number
+  input_fps: number
+  nominal_fps?: number
+  output_fps?: Record<string, number>
   queued_bytes: number
+  gop_s?: number
+  dropped_tags?: number
+  format_changes?: number
+  width?: number
+  height?: number
+  decoder?: string
+  seconds_to_first_frame?: number
   duration_s: number
   uptime_s: number
+  connected_s: number
+  reconnects: number
+  disconnects: number
+  attempt: number
+  generation: number
+  ingest_bps?: number
+  /** keys: network, decode, encode/<rendition>, package/<rendition>, e2e/<rendition> */
+  latency?: Record<string, StageLatency>
+  system?: SystemSample
+}
+
+export interface LiveEvent {
+  at: string
+  level: 'info' | 'warn' | 'error'
+  message: string
+  stream_id?: string
 }
 
 export interface LiveStream {
   id: string
   name: string
   stream_key: string
+  source_type: LiveSourceType
+  source_url: string
+  source_url_masked: string
+  rtsp_transport: string
+  rtsp_latency_ms: number
+  output_height: number
+  output_fps: number
+  enabled: boolean
+  reconnects: number
   status: LiveStatus
   record: boolean
   renditions: string[]
@@ -146,6 +216,7 @@ export interface LiveStream {
 /** Anything the Player can play: a VOD Video or a LiveStream. */
 export interface Playable {
   id: string
+  live_stream_id?: string
   title: string
   playback_url: string
   live: boolean

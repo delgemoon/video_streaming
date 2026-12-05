@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!backend/
+!backend/**
+backend/build*
+backend/data
+backend/config.json
+backend/**/.cache
+backend/**/compile_commands.json

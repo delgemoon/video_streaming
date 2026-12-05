@@ -61,16 +61,24 @@ struct Video {
     nlohmann::json to_json() const;
 };
 
-enum class LiveStatus { Idle, Live };
+enum class LiveStatus { Idle, Connecting, Live, Reconnecting, Error };
 std::string to_string(LiveStatus s);
 LiveStatus live_status_from_string(const std::string& s);
 
-// A persistent ingest endpoint (stream key). Each time a publisher connects, a new recording id
-// is minted; the live output lives in media/<current_video_id>/ and becomes a Video when recorded.
+// A persistent ingest endpoint. Either an RTMP stream key that a publisher pushes to, or an RTSP
+// URL the server pulls from. Each session mints a recording id; the live output lives in
+// media/<current_video_id>/ and becomes a Video when recorded.
 struct LiveStream {
     std::string id;
     std::string name;
     std::string stream_key;
+    std::string source_type = "rtmp";        // rtmp | rtsp
+    std::string source_url;                  // rtsp://user:pass@host/path (RTSP only)
+    std::string rtsp_transport = "tcp";      // allowed RTSP lower transports, or auto
+    unsigned rtsp_latency_ms = 200;
+    unsigned output_height = 0;              // 0 = automatic ladder
+    unsigned output_fps = 0;                 // 0 = source frame rate
+    bool enabled = false;                    // RTSP: server should be pulling (persisted across restarts)
     LiveStatus status = LiveStatus::Idle;
     bool record = true;
     std::vector<std::string> renditions;     // encoded ABR tiers; empty = server default
@@ -84,9 +92,12 @@ struct LiveStream {
     int64_t started_at = 0, ended_at = 0;
     int64_t created_at = 0, updated_at = 0;
     int sessions = 0;                        // number of times it went live
+    int reconnects = 0;                      // total reconnects across sessions
     std::string error;
 
+    bool is_rtsp() const { return source_type == "rtsp"; }
     nlohmann::json to_json() const;
+    std::string masked_source_url() const;   // credentials replaced with ***
 };
 
 enum class JobStatus { Queued, Running, Done, Failed, Cancelled };

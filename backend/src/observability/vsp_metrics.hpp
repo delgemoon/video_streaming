@@ -43,6 +43,32 @@ struct VspMetrics {
     HistogramFamily* live_part_latency;         // (none) seconds from first-frame capture to part published
     CounterFamily* live_sessions_total;         // result = ok|error|rejected
     HistogramFamily* live_session_duration;     // (none)
+    // ---- live: source health, fps, stage latency (RTSP + RTMP)
+    GaugeFamily* live_state;                    // stream, state   1 for the current state, 0 otherwise
+    CounterFamily* live_disconnects_total;      // stream, reason
+    CounterFamily* live_reconnects_total;       // stream, result = ok|failed
+    GaugeFamily* live_reconnect_attempt;        // stream   current backoff attempt (0 when connected)
+    HistogramFamily* live_connect_duration;     // source   seconds from connect attempt to first video frame
+    GaugeFamily* live_input_fps;                // stream   measured frames/s arriving from the source
+    GaugeFamily* live_nominal_fps;              // stream   framerate declared in caps
+    GaugeFamily* live_output_fps;               // stream, rendition   encoded frames/s
+    GaugeFamily* live_source_width;             // stream
+    GaugeFamily* live_source_height;            // stream
+    GaugeFamily* live_source_gop_seconds;       // stream   measured keyframe interval
+    CounterFamily* live_format_changes_total;   // stream, kind = framerate|resolution|codec
+    HistogramFamily* live_stage_latency;        // stream, stage = network|decode|encode|package|e2e, rendition
+    GaugeFamily* live_stage_latency_p50;        // stream, stage, rendition   rolling p50 (for the UI)
+    CounterFamily* live_stall_total;            // stream
+    GaugeFamily* live_uptime_seconds;           // stream
+
+    // ---- system (in-process, complements node_exporter / nvidia exporter)
+    GaugeFamily* system_cpu_percent;            // scope = process|host
+    GaugeFamily* gpu_utilization_ratio;         // gpu
+    GaugeFamily* gpu_encoder_utilization_ratio; // gpu
+    GaugeFamily* gpu_decoder_utilization_ratio; // gpu
+    GaugeFamily* gpu_memory_used_bytes;         // gpu
+    GaugeFamily* gpu_temperature_celsius;       // gpu
+
     CounterFamily* rtmp_bytes_total;            // (none)
     CounterFamily* rtmp_messages_total;         // type = audio|video|command|control|data
     GaugeFamily* rtmp_connections;              // (none)

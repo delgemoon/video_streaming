@@ -46,6 +46,35 @@ VspMetrics& VspMetrics::get() {
         v.live_sessions_total = r.counter("vsp_live_sessions_total", "Live publish sessions", {"result"});
         v.live_session_duration = r.histogram("vsp_live_session_duration_seconds", "Live session length",
                                               {10, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 28800});
+        v.live_state = r.gauge("vsp_live_state", "Live source state (1 = current)", {"stream", "state"});
+        v.live_disconnects_total = r.counter("vsp_live_disconnects_total", "Source disconnects by reason", {"stream", "reason"});
+        v.live_reconnects_total = r.counter("vsp_live_reconnects_total", "Reconnect attempts", {"stream", "result"});
+        v.live_reconnect_attempt = r.gauge("vsp_live_reconnect_attempt", "Current reconnect attempt (0 = connected)", {"stream"});
+        v.live_connect_duration = r.histogram("vsp_live_connect_duration_seconds", "Connect attempt to first video frame",
+                                              {0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30}, {"source"});
+        v.live_input_fps = r.gauge("vsp_live_input_fps", "Measured source frame rate", {"stream"});
+        v.live_nominal_fps = r.gauge("vsp_live_nominal_fps", "Frame rate declared by the source", {"stream"});
+        v.live_output_fps = r.gauge("vsp_live_output_fps", "Encoded frames per second per rendition", {"stream", "rendition"});
+        v.live_source_width = r.gauge("vsp_live_source_width", "Source width", {"stream"});
+        v.live_source_height = r.gauge("vsp_live_source_height", "Source height", {"stream"});
+        v.live_source_gop_seconds = r.gauge("vsp_live_source_gop_seconds", "Measured keyframe interval of the source", {"stream"});
+        v.live_format_changes_total = r.counter("vsp_live_format_changes_total", "Mid-stream format changes", {"stream", "kind"});
+        v.live_stage_latency = r.histogram("vsp_live_stage_latency_seconds",
+                                           "Per-stage latency: network (camera clock→server), decode, encode, package, e2e",
+                                           {0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 2, 5},
+                                           {"stream", "stage", "rendition"});
+        v.live_stage_latency_p50 = r.gauge("vsp_live_stage_latency_p50_seconds", "Rolling median stage latency",
+                                           {"stream", "stage", "rendition"});
+        v.live_stall_total = r.counter("vsp_live_stall_total", "Stall watchdog trips (no frames)", {"stream"});
+        v.live_uptime_seconds = r.gauge("vsp_live_uptime_seconds", "Seconds since the current source connected", {"stream"});
+
+        v.system_cpu_percent = r.gauge("vsp_system_cpu_percent", "CPU utilisation percent", {"scope"});
+        v.gpu_utilization_ratio = r.gauge("vsp_gpu_utilization_ratio", "GPU core utilisation (NVML)", {"gpu"});
+        v.gpu_encoder_utilization_ratio = r.gauge("vsp_gpu_encoder_utilization_ratio", "NVENC utilisation (NVML)", {"gpu"});
+        v.gpu_decoder_utilization_ratio = r.gauge("vsp_gpu_decoder_utilization_ratio", "NVDEC utilisation (NVML)", {"gpu"});
+        v.gpu_memory_used_bytes = r.gauge("vsp_gpu_memory_used_bytes", "GPU memory in use (NVML)", {"gpu"});
+        v.gpu_temperature_celsius = r.gauge("vsp_gpu_temperature_celsius", "GPU temperature (NVML)", {"gpu"});
+
         v.rtmp_bytes_total = r.counter("vsp_rtmp_bytes_total", "Bytes received over RTMP");
         v.rtmp_messages_total = r.counter("vsp_rtmp_messages_total", "RTMP messages received", {"type"});
         v.rtmp_connections = r.gauge("vsp_rtmp_connections", "Open RTMP connections");

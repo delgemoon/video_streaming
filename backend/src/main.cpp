@@ -27,10 +27,10 @@ int main(int argc, char** argv) {
     using namespace vsp;
     Config cfg = Config::load(argc, argv);
     log::init(cfg.log_level);
-    spdlog::info("vsp-server {} starting (data dir: {})", VSP_VERSION, cfg.data_dir.string());
+    SPDLOG_INFO("vsp-server {} starting (data dir: {})", VSP_VERSION, cfg.data_dir.string());
 
     gst_platform_init();
-    spdlog::info("GStreamer {}", gst_version_string());
+    SPDLOG_INFO("GStreamer {}", gst_version_string());
 
     try {
         std::filesystem::create_directories(cfg.uploads_dir());
@@ -56,9 +56,8 @@ int main(int argc, char** argv) {
         std::unique_ptr<rtmp::Server> rtmp_server;
         if (cfg.rtmp_enabled) {
             live = std::make_unique<LiveManager>(cfg, db, broker, encoders, playlists, ioc);
-            live->start();
             rtmp_server = std::make_unique<rtmp::Server>(ioc, cfg.rtmp_host, cfg.rtmp_port, *live);
-            rtmp_server->start();
+            rtmp_server->start();   // binds now; throws on port conflict
         }
 
         Router router;
@@ -66,11 +65,14 @@ int main(int argc, char** argv) {
         register_routes(router, app);
 
         HttpServer server(cfg, router, broker, playlists, ioc);
-        server.start();
+        server.start();             // binds now; throws on port conflict
+
+        // Only pull RTSP sources once every listener is up, so a failed start never spins up pipelines.
+        if (live) live->start();
 
         boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
         signals.async_wait([&](const boost::system::error_code&, int sig) {
-            spdlog::info("signal {} received, shutting down", sig);
+            SPDLOG_INFO("signal {} received, shutting down", sig);
             ioc.stop();
         });
 
@@ -82,9 +84,9 @@ int main(int argc, char** argv) {
         if (live) live->shutdown();
         jobs.stop();
         trace::T().shutdown();
-        spdlog::info("bye");
+        SPDLOG_INFO("bye");
     } catch (const std::exception& e) {
-        spdlog::critical("fatal: {}", e.what());
+        SPDLOG_CRITICAL("fatal: {}", e.what());
         return 1;
     }
     return 0;

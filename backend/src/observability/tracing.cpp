@@ -130,7 +130,7 @@ void Tracer::configure(std::string endpoint, std::string service_name, std::stri
     std::string rest = endpoint;
     if (rest.starts_with("http://")) rest = rest.substr(7);
     else if (rest.starts_with("https://")) {
-        spdlog::warn("tracing: https endpoints are not supported, tracing disabled");
+        SPDLOG_WARN("tracing: https endpoints are not supported, tracing disabled");
         return;
     }
     auto slash = rest.find('/');
@@ -143,7 +143,7 @@ void Tracer::configure(std::string endpoint, std::string service_name, std::stri
     enabled_ = true;
     stopping_ = false;
     exporter_ = std::thread([this] { export_loop(); });
-    spdlog::info("tracing: exporting OTLP/JSON to {}", endpoint_);
+    SPDLOG_INFO("tracing: exporting OTLP/JSON to {}", endpoint_);
 }
 
 SpanPtr Tracer::start(std::string_view name, SpanKind kind, const SpanContext* parent) {
@@ -229,13 +229,13 @@ bool Tracer::post(const std::string& body) {
         stream.socket().shutdown(asio::ip::tcp::socket::shutdown_both, ec);
         if (res.result_int() / 100 != 2) {
             static int warned = 0;
-            if (warned++ < 3) spdlog::warn("tracing: collector returned {} {}", res.result_int(), res.body().substr(0, 200));
+            if (warned++ < 3) SPDLOG_WARN("tracing: collector returned {} {}", res.result_int(), res.body().substr(0, 200));
             return false;
         }
         return true;
     } catch (const std::exception& e) {
         static int warned = 0;
-        if (warned++ < 3) spdlog::warn("tracing: export failed: {}", e.what());
+        if (warned++ < 3) SPDLOG_WARN("tracing: export failed: {}", e.what());
         return false;
     }
 }

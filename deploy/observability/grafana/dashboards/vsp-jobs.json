@@ -20,7 +20,7 @@
  },
  "panels": [
   {
-   "id": 109,
+   "id": 148,
    "type": "stat",
    "title": "Running",
    "description": "",
@@ -42,7 +42,7 @@
      },
      "expr": "vsp_jobs_running",
      "legendFormat": "",
-     "refId": "R110"
+     "refId": "R149"
     }
    ],
    "fieldConfig": {
@@ -74,7 +74,7 @@
    }
   },
   {
-   "id": 111,
+   "id": 150,
    "type": "stat",
    "title": "Queued",
    "description": "",
@@ -96,7 +96,7 @@
      },
      "expr": "vsp_jobs_queued",
      "legendFormat": "",
-     "refId": "R112"
+     "refId": "R151"
     }
    ],
    "fieldConfig": {
@@ -136,7 +136,7 @@
    }
   },
   {
-   "id": 113,
+   "id": 152,
    "type": "stat",
    "title": "Done (24h)",
    "description": "",
@@ -158,7 +158,7 @@
      },
      "expr": "sum(increase(vsp_jobs_total{result=\"done\"}[24h]))",
      "legendFormat": "",
-     "refId": "R114"
+     "refId": "R153"
     }
    ],
    "fieldConfig": {
@@ -190,7 +190,7 @@
    }
   },
   {
-   "id": 115,
+   "id": 154,
    "type": "stat",
    "title": "Failed (24h)",
    "description": "",
@@ -212,7 +212,7 @@
      },
      "expr": "sum(increase(vsp_jobs_total{result=\"failed\"}[24h]))",
      "legendFormat": "",
-     "refId": "R116"
+     "refId": "R155"
     }
    ],
    "fieldConfig": {
@@ -248,7 +248,7 @@
    }
   },
   {
-   "id": 117,
+   "id": 156,
    "type": "stat",
    "title": "Realtime factor p50",
    "description": "media seconds per wall second; <1 is slower than realtime",
@@ -270,7 +270,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_job_realtime_factor_bucket[1h])) by (le))",
      "legendFormat": "",
-     "refId": "R118"
+     "refId": "R157"
     }
    ],
    "fieldConfig": {
@@ -310,7 +310,7 @@
    }
   },
   {
-   "id": 119,
+   "id": 158,
    "type": "stat",
    "title": "Transcode p95",
    "description": "",
@@ -332,7 +332,7 @@
      },
      "expr": "histogram_quantile(0.95, sum(rate(vsp_job_duration_seconds_bucket{stage=\"transcode\"}[1h])) by (le))",
      "legendFormat": "",
-     "refId": "R120"
+     "refId": "R159"
     }
    ],
    "fieldConfig": {
@@ -364,7 +364,7 @@
    }
   },
   {
-   "id": 121,
+   "id": 160,
    "type": "stat",
    "title": "Pipelines",
    "description": "",
@@ -386,7 +386,7 @@
      },
      "expr": "sum(vsp_gst_pipelines) by (kind)",
      "legendFormat": "{{kind}}",
-     "refId": "R122"
+     "refId": "R161"
     }
    ],
    "fieldConfig": {
@@ -418,7 +418,7 @@
    }
   },
   {
-   "id": 123,
+   "id": 162,
    "type": "stat",
    "title": "NVENC",
    "description": "",
@@ -440,7 +440,7 @@
      },
      "expr": "max(nvidia_gpu_encoder_utilization_ratio)",
      "legendFormat": "",
-     "refId": "R124"
+     "refId": "R163"
     }
    ],
    "fieldConfig": {
@@ -472,7 +472,7 @@
    }
   },
   {
-   "id": 125,
+   "id": 164,
    "type": "row",
    "title": "Throughput",
    "collapsed": false,
@@ -485,7 +485,7 @@
    "panels": []
   },
   {
-   "id": 127,
+   "id": 166,
    "type": "timeseries",
    "title": "Jobs finished per hour",
    "description": "",
@@ -507,7 +507,7 @@
      },
      "expr": "sum(increase(vsp_jobs_total[1h])) by (result)",
      "legendFormat": "{{result}}",
-     "refId": "R126"
+     "refId": "R165"
     }
    ],
    "fieldConfig": {
@@ -542,7 +542,7 @@
    }
   },
   {
-   "id": 130,
+   "id": 169,
    "type": "timeseries",
    "title": "Queue depth / running",
    "description": "",
@@ -564,7 +564,7 @@
      },
      "expr": "vsp_jobs_queued",
      "legendFormat": "queued",
-     "refId": "R128"
+     "refId": "R167"
     },
     {
      "datasource": {
@@ -573,7 +573,7 @@
      },
      "expr": "vsp_jobs_running",
      "legendFormat": "running",
-     "refId": "R129"
+     "refId": "R168"
     }
    ],
    "fieldConfig": {
@@ -608,7 +608,7 @@
    }
   },
   {
-   "id": 132,
+   "id": 171,
    "type": "timeseries",
    "title": "Encode fps per job",
    "description": "",
@@ -630,7 +630,7 @@
      },
      "expr": "vsp_job_encode_fps",
      "legendFormat": "{{job_id}}",
-     "refId": "R131"
+     "refId": "R170"
     }
    ],
    "fieldConfig": {
@@ -665,7 +665,7 @@
    }
   },
   {
-   "id": 133,
+   "id": 172,
    "type": "heatmap",
    "title": "Realtime factor distribution",
    "description": "",
@@ -709,7 +709,7 @@
    }
   },
   {
-   "id": 134,
+   "id": 173,
    "type": "row",
    "title": "Stages",
    "collapsed": false,
@@ -722,7 +722,7 @@
    "panels": []
   },
   {
-   "id": 137,
+   "id": 176,
    "type": "timeseries",
    "title": "Stage duration p50 / p95",
    "description": "",
@@ -744,7 +744,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_job_duration_seconds_bucket[30m])) by (le, stage))",
      "legendFormat": "p50 {{stage}}",
-     "refId": "R135"
+     "refId": "R174"
     },
     {
      "datasource": {
@@ -753,7 +753,7 @@
      },
      "expr": "histogram_quantile(0.95, sum(rate(vsp_job_duration_seconds_bucket[30m])) by (le, stage))",
      "legendFormat": "p95 {{stage}}",
-     "refId": "R136"
+     "refId": "R175"
     }
    ],
    "fieldConfig": {
@@ -788,7 +788,7 @@
    }
   },
   {
-   "id": 138,
+   "id": 177,
    "type": "heatmap",
    "title": "Source duration",
    "description": "",
@@ -832,7 +832,7 @@
    }
   },
   {
-   "id": 139,
+   "id": 178,
    "type": "heatmap",
    "title": "Source size",
    "description": "",
@@ -876,7 +876,7 @@
    }
   },
   {
-   "id": 141,
+   "id": 180,
    "type": "timeseries",
    "title": "Failures by reason",
    "description": "",
@@ -898,7 +898,7 @@
      },
      "expr": "sum(increase(vsp_job_failures_total[1h])) by (reason)",
      "legendFormat": "{{reason}}",
-     "refId": "R140"
+     "refId": "R179"
     }
    ],
    "fieldConfig": {
@@ -933,7 +933,7 @@
    }
   },
   {
-   "id": 142,
+   "id": 181,
    "type": "row",
    "title": "Uploads & packaging",
    "collapsed": false,
@@ -946,7 +946,7 @@
    "panels": []
   },
   {
-   "id": 144,
+   "id": 183,
    "type": "timeseries",
    "title": "Upload throughput",
    "description": "",
@@ -968,7 +968,7 @@
      },
      "expr": "rate(vsp_upload_bytes_total[1m])*8",
      "legendFormat": "bps",
-     "refId": "R143"
+     "refId": "R182"
     }
    ],
    "fieldConfig": {
@@ -1003,7 +1003,7 @@
    }
   },
   {
-   "id": 145,
+   "id": 184,
    "type": "heatmap",
    "title": "Upload duration",
    "description": "",
@@ -1047,7 +1047,7 @@
    }
   },
   {
-   "id": 148,
+   "id": 187,
    "type": "timeseries",
    "title": "VOD segments / parts per second",
    "description": "",
@@ -1069,7 +1069,7 @@
      },
      "expr": "rate(vsp_packager_segments_total{mode=\"vod\"}[1m])",
      "legendFormat": "segments",
-     "refId": "R146"
+     "refId": "R185"
     },
     {
      "datasource": {
@@ -1078,7 +1078,7 @@
      },
      "expr": "rate(vsp_packager_parts_total{mode=\"vod\"}[1m])",
      "legendFormat": "parts",
-     "refId": "R147"
+     "refId": "R186"
     }
    ],
    "fieldConfig": {
@@ -1113,7 +1113,7 @@
    }
   },
   {
-   "id": 151,
+   "id": 190,
    "type": "timeseries",
    "title": "Playlist write latency",
    "description": "",
@@ -1135,7 +1135,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_packager_playlist_write_seconds_bucket[1m])) by (le))",
      "legendFormat": "p50",
-     "refId": "R149"
+     "refId": "R188"
     },
     {
      "datasource": {
@@ -1144,7 +1144,7 @@
      },
      "expr": "histogram_quantile(0.99, sum(rate(vsp_packager_playlist_write_seconds_bucket[1m])) by (le))",
      "legendFormat": "p99",
-     "refId": "R150"
+     "refId": "R189"
     }
    ],
    "fieldConfig": {

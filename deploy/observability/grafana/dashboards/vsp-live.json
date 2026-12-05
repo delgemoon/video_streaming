@@ -482,7 +482,7 @@
   {
    "id": 78,
    "type": "row",
-   "title": "Per stream",
+   "title": "Source health (RTSP / RTMP)",
    "collapsed": false,
    "gridPos": {
     "w": 24,
@@ -493,7 +493,1136 @@
    "panels": []
   },
   {
-   "id": 80,
+   "id": 79,
+   "type": "stat",
+   "title": "Reconnecting now",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 0,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "count(vsp_live_state{state=\"reconnecting\"} == 1) or vector(0)",
+     "legendFormat": "",
+     "refId": "R80"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 81,
+   "type": "stat",
+   "title": "In error",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 3,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "count(vsp_live_state{state=\"error\"} == 1) or vector(0)",
+     "legendFormat": "",
+     "refId": "R82"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 83,
+   "type": "stat",
+   "title": "Disconnects (1h)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 6,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_disconnects_total[1h])) or vector(0)",
+     "legendFormat": "",
+     "refId": "R84"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 85,
+   "type": "stat",
+   "title": "Failed reconnects (1h)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 9,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_reconnects_total{result=\"failed\"}[1h])) or vector(0)",
+     "legendFormat": "",
+     "refId": "R86"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 10
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 87,
+   "type": "stat",
+   "title": "Format changes (1h)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 12,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_format_changes_total[1h])) or vector(0)",
+     "legendFormat": "",
+     "refId": "R88"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 89,
+   "type": "stat",
+   "title": "Stalls (1h)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 15,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_stall_total[1h])) or vector(0)",
+     "legendFormat": "",
+     "refId": "R90"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 91,
+   "type": "stat",
+   "title": "Connect\u2192first frame p95",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 18,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum(rate(vsp_live_connect_duration_seconds_bucket[1h])) by (le))",
+     "legendFormat": "",
+     "refId": "R92"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 3
+       },
+       {
+        "color": "red",
+        "value": 10
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 93,
+   "type": "stat",
+   "title": "Oldest uptime",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 21,
+    "y": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "max(vsp_live_uptime_seconds)",
+     "legendFormat": "",
+     "refId": "R94"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "auto"
+   }
+  },
+  {
+   "id": 96,
+   "type": "timeseries",
+   "title": "Stream state (1 = current)",
+   "description": "Idle / connecting / live / reconnecting / error per stream",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 6,
+    "x": 0,
+    "y": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_state == 1",
+     "legendFormat": "{{stream}}: {{state}}",
+     "refId": "R95"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 98,
+   "type": "timeseries",
+   "title": "Reconnect attempt (0 = connected)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 6,
+    "x": 12,
+    "y": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_reconnect_attempt",
+     "legendFormat": "{{stream}}",
+     "refId": "R97"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never",
+      "thresholdsStyle": {
+       "mode": "line"
+      }
+     },
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 100,
+   "type": "timeseries",
+   "title": "Disconnects by reason",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 15
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_disconnects_total[5m])) by (stream, reason)",
+     "legendFormat": "{{stream}}: {{reason}}",
+     "refId": "R99"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 12,
+      "stacking": {
+       "mode": "normal"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 103,
+   "type": "timeseries",
+   "title": "Input fps vs nominal",
+   "description": "Measured arrival rate vs the rate declared in caps/SDP; drift means the camera is dropping or the link is congested",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 15
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_input_fps",
+     "legendFormat": "in {{stream}}",
+     "refId": "R101"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_nominal_fps",
+     "legendFormat": "nominal {{stream}}",
+     "refId": "R102"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "fps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 106,
+   "type": "timeseries",
+   "title": "Source resolution",
+   "description": "Steps indicate on-the-fly profile changes",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 23
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_source_width",
+     "legendFormat": "w {{stream}}",
+     "refId": "R104"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_source_height",
+     "legendFormat": "h {{stream}}",
+     "refId": "R105"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 108,
+   "type": "timeseries",
+   "title": "Source GOP (keyframe interval)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 23
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_source_gop_seconds",
+     "legendFormat": "{{stream}}",
+     "refId": "R107"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never",
+      "thresholdsStyle": {
+       "mode": "line"
+      }
+     },
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 4
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 109,
+   "type": "row",
+   "title": "Latency by stage (RTSP source \u2192 LL-HLS part)",
+   "collapsed": false,
+   "gridPos": {
+    "w": 24,
+    "h": 1,
+    "x": 0,
+    "y": 31
+   },
+   "panels": []
+  },
+  {
+   "id": 111,
+   "type": "timeseries",
+   "title": "Stage latency p50 (rolling)",
+   "description": "network = camera clock\u2192server (RTCP SR); decode = parser\u2192raw frame; encode = raw\u2192encoded; package = mux input\u2192part on disk",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 32
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_stage_latency_p50_seconds{stage!=\"e2e\"}",
+     "legendFormat": "{{stream}} {{stage}} {{rendition}}",
+     "refId": "R110"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 113,
+   "type": "timeseries",
+   "title": "Ingest\u2192published p50 per rendition",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 32
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "vsp_live_stage_latency_p50_seconds{stage=\"e2e\"}",
+     "legendFormat": "{{stream}} {{rendition}}",
+     "refId": "R112"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never",
+      "thresholdsStyle": {
+       "mode": "line"
+      }
+     },
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 0.5
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 115,
+   "type": "timeseries",
+   "title": "Stage latency p95 (histogram)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 40
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum(rate(vsp_live_stage_latency_seconds_bucket{stage!=\"e2e\"}[1m])) by (le, stage))",
+     "legendFormat": "{{stage}}",
+     "refId": "R114"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 8,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 116,
+   "type": "heatmap",
+   "title": "Decode latency distribution",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 40
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(vsp_live_stage_latency_seconds_bucket{stage=\"decode\"}[30s])) by (le)",
+     "format": "heatmap",
+     "legendFormat": "{{le}}",
+     "refId": "A"
+    }
+   ],
+   "options": {
+    "calculate": false,
+    "yAxis": {
+     "unit": "s"
+    },
+    "color": {
+     "scheme": "Spectral",
+     "mode": "scheme",
+     "reverse": true
+    },
+    "cellGap": 1,
+    "tooltip": {
+     "mode": "single",
+     "yHistogram": true
+    }
+   }
+  },
+  {
+   "id": 117,
+   "type": "row",
+   "title": "Per stream",
+   "collapsed": false,
+   "gridPos": {
+    "w": 24,
+    "h": 1,
+    "x": 0,
+    "y": 48
+   },
+   "panels": []
+  },
+  {
+   "id": 119,
    "type": "timeseries",
    "title": "Ingest bitrate",
    "description": "",
@@ -505,7 +1634,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 5
+    "y": 49
    },
    "targets": [
     {
@@ -515,7 +1644,7 @@
      },
      "expr": "vsp_live_ingest_bitrate_bps",
      "legendFormat": "{{stream}}",
-     "refId": "R79"
+     "refId": "R118"
     }
    ],
    "fieldConfig": {
@@ -550,9 +1679,9 @@
    }
   },
   {
-   "id": 82,
+   "id": 121,
    "type": "timeseries",
-   "title": "Encode fps",
+   "title": "Output fps per rendition",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -562,7 +1691,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 5
+    "y": 49
    },
    "targets": [
     {
@@ -570,9 +1699,9 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "vsp_live_encode_fps",
-     "legendFormat": "{{stream}}",
-     "refId": "R81"
+     "expr": "vsp_live_output_fps",
+     "legendFormat": "{{stream}} {{rendition}}",
+     "refId": "R120"
     }
    ],
    "fieldConfig": {
@@ -623,7 +1752,7 @@
    }
   },
   {
-   "id": 84,
+   "id": 123,
    "type": "timeseries",
    "title": "Pipeline backlog",
    "description": "",
@@ -635,7 +1764,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 13
+    "y": 57
    },
    "targets": [
     {
@@ -645,7 +1774,7 @@
      },
      "expr": "vsp_live_backlog_bytes",
      "legendFormat": "{{stream}}",
-     "refId": "R83"
+     "refId": "R122"
     }
    ],
    "fieldConfig": {
@@ -696,7 +1825,7 @@
    }
   },
   {
-   "id": 87,
+   "id": 126,
    "type": "timeseries",
    "title": "Frames / dropped tags per second",
    "description": "",
@@ -708,7 +1837,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 13
+    "y": 57
    },
    "targets": [
     {
@@ -718,7 +1847,7 @@
      },
      "expr": "sum(rate(vsp_live_frames_total[1m])) by (stream)",
      "legendFormat": "frames {{stream}}",
-     "refId": "R85"
+     "refId": "R124"
     },
     {
      "datasource": {
@@ -727,7 +1856,7 @@
      },
      "expr": "sum(rate(vsp_live_dropped_tags_total[1m])) by (stream)",
      "legendFormat": "DROPPED {{stream}}",
-     "refId": "R86"
+     "refId": "R125"
     }
    ],
    "fieldConfig": {
@@ -762,7 +1891,7 @@
    }
   },
   {
-   "id": 88,
+   "id": 127,
    "type": "row",
    "title": "Packaging & delivery",
    "collapsed": false,
@@ -770,12 +1899,12 @@
     "w": 24,
     "h": 1,
     "x": 0,
-    "y": 21
+    "y": 65
    },
    "panels": []
   },
   {
-   "id": 89,
+   "id": 128,
    "type": "heatmap",
    "title": "Part publish latency distribution",
    "description": "",
@@ -787,7 +1916,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 22
+    "y": 66
    },
    "targets": [
     {
@@ -819,7 +1948,7 @@
    }
   },
   {
-   "id": 92,
+   "id": 131,
    "type": "timeseries",
    "title": "Parts / segments written per second",
    "description": "",
@@ -831,7 +1960,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 22
+    "y": 66
    },
    "targets": [
     {
@@ -841,7 +1970,7 @@
      },
      "expr": "rate(vsp_packager_parts_total{mode=\"live\"}[1m])",
      "legendFormat": "parts",
-     "refId": "R90"
+     "refId": "R129"
     },
     {
      "datasource": {
@@ -850,7 +1979,7 @@
      },
      "expr": "rate(vsp_packager_segments_total{mode=\"live\"}[1m])",
      "legendFormat": "segments",
-     "refId": "R91"
+     "refId": "R130"
     }
    ],
    "fieldConfig": {
@@ -885,7 +2014,7 @@
    }
   },
   {
-   "id": 95,
+   "id": 134,
    "type": "timeseries",
    "title": "Live segment duration (target 2 s)",
    "description": "",
@@ -897,7 +2026,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 30
+    "y": 74
    },
    "targets": [
     {
@@ -907,7 +2036,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_packager_segment_duration_seconds_bucket{mode=\"live\"}[5m])) by (le))",
      "legendFormat": "p50",
-     "refId": "R93"
+     "refId": "R132"
     },
     {
      "datasource": {
@@ -916,7 +2045,7 @@
      },
      "expr": "histogram_quantile(0.99, sum(rate(vsp_packager_segment_duration_seconds_bucket{mode=\"live\"}[5m])) by (le))",
      "legendFormat": "p99",
-     "refId": "R94"
+     "refId": "R133"
     }
    ],
    "fieldConfig": {
@@ -950,7 +2079,7 @@
    }
   },
   {
-   "id": 99,
+   "id": 138,
    "type": "timeseries",
    "title": "Playlist requests & blocking holds",
    "description": "",
@@ -962,7 +2091,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 30
+    "y": 74
    },
    "targets": [
     {
@@ -972,7 +2101,7 @@
      },
      "expr": "sum(rate(vsp_media_requests_total{kind=\"playlist\"}[1m]))",
      "legendFormat": "playlist req/s",
-     "refId": "R96"
+     "refId": "R135"
     },
     {
      "datasource": {
@@ -981,7 +2110,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_hls_blocking_reload_hold_seconds_bucket[1m])) by (le))",
      "legendFormat": "hold p50 (s)",
-     "refId": "R97"
+     "refId": "R136"
     },
     {
      "datasource": {
@@ -990,7 +2119,7 @@
      },
      "expr": "histogram_quantile(0.99, sum(rate(vsp_hls_blocking_reload_hold_seconds_bucket[1m])) by (le))",
      "legendFormat": "hold p99 (s)",
-     "refId": "R98"
+     "refId": "R137"
     }
    ],
    "fieldConfig": {
@@ -1025,7 +2154,7 @@
    }
   },
   {
-   "id": 100,
+   "id": 139,
    "type": "row",
    "title": "RTMP protocol",
    "collapsed": false,
@@ -1033,12 +2162,12 @@
     "w": 24,
     "h": 1,
     "x": 0,
-    "y": 38
+    "y": 82
    },
    "panels": []
   },
   {
-   "id": 102,
+   "id": 141,
    "type": "timeseries",
    "title": "Messages by type",
    "description": "",
@@ -1050,7 +2179,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 39
+    "y": 83
    },
    "targets": [
     {
@@ -1060,7 +2189,7 @@
      },
      "expr": "sum(rate(vsp_rtmp_messages_total[1m])) by (type)",
      "legendFormat": "{{type}}",
-     "refId": "R101"
+     "refId": "R140"
     }
    ],
    "fieldConfig": {
@@ -1095,7 +2224,7 @@
    }
   },
   {
-   "id": 104,
+   "id": 143,
    "type": "timeseries",
    "title": "Errors by kind",
    "description": "",
@@ -1107,7 +2236,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 39
+    "y": 83
    },
    "targets": [
     {
@@ -1117,7 +2246,7 @@
      },
      "expr": "sum(increase(vsp_rtmp_errors_total[5m])) by (kind)",
      "legendFormat": "{{kind}}",
-     "refId": "R103"
+     "refId": "R142"
     }
    ],
    "fieldConfig": {
@@ -1152,7 +2281,7 @@
    }
   },
   {
-   "id": 105,
+   "id": 144,
    "type": "heatmap",
    "title": "Session duration",
    "description": "",
@@ -1164,7 +2293,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 47
+    "y": 91
    },
    "targets": [
     {
@@ -1196,7 +2325,7 @@
    }
   },
   {
-   "id": 108,
+   "id": 147,
    "type": "timeseries",
    "title": "Players (live) & reported latency",
    "description": "",
@@ -1208,7 +2337,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 47
+    "y": 91
    },
    "targets": [
     {
@@ -1218,7 +2347,7 @@
      },
      "expr": "vsp_player_sessions{mode=\"live\"}",
      "legendFormat": "players",
-     "refId": "R106"
+     "refId": "R145"
     },
     {
      "datasource": {
@@ -1227,7 +2356,7 @@
      },
      "expr": "histogram_quantile(0.9, sum(rate(vsp_player_live_latency_seconds_bucket[5m])) by (le))",
      "legendFormat": "latency p90 (s)",
-     "refId": "R107"
+     "refId": "R146"
     }
    ],
    "fieldConfig": {

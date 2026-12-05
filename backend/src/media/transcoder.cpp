@@ -122,13 +122,13 @@ void on_pad_added(GstElement*, GstPad* pad, gpointer user) {
         gst_element_sync_state_with_parent(fs);
         gptr<GstPad> sink(gst_element_get_static_pad(fs, "sink"));
         gst_pad_link(pad, sink.get());
-        spdlog::debug("ignoring stream {}", name);
+        SPDLOG_DEBUG("ignoring stream {}", name);
         return;
     }
     gptr<GstPad> sink(gst_element_get_static_pad(target, "sink"));
     GstPadLinkReturn r = gst_pad_link(pad, sink.get());
     if (GST_PAD_LINK_FAILED(r)) ctx->link_error = std::format("failed to link {} stream ({})", name, static_cast<int>(r));
-    else spdlog::debug("linked {} stream", name);
+    else SPDLOG_DEBUG("linked {} stream", name);
 }
 
 std::string describe_error(GstMessage* msg) {
@@ -137,7 +137,7 @@ std::string describe_error(GstMessage* msg) {
     gst_message_parse_error(msg, &err, &dbg);
     std::string out = std::format("{}: {}", GST_OBJECT_NAME(msg->src), err ? err->message : "unknown");
     if (dbg) {
-        spdlog::debug("gst debug: {}", dbg);
+        SPDLOG_DEBUG("gst debug: {}", dbg);
         g_free(dbg);
     }
     if (err) g_error_free(err);
@@ -310,7 +310,7 @@ std::expected<TranscodeResult, std::string> run_transcode(const TranscodeRequest
         return std::unexpected(std::string("pipeline build failed: ") + e.what());
     }
 
-    spdlog::info("transcode start: {} renditions, encoder {}, gop {} frames, segment {}ms, part {}ms",
+    SPDLOG_INFO("transcode start: {} renditions, encoder {}, gop {} frames, segment {}ms, part {}ms",
                  ctx.branches.size(), req.encoder.element, gop_frames, req.segment_ms, part_ms);
 
     gptr<GstBus> bus(gst_element_get_bus(ctx.pipeline));
@@ -366,7 +366,7 @@ std::expected<TranscodeResult, std::string> run_transcode(const TranscodeRequest
                                    end_ms < total_ms ? end_ms * GST_MSECOND : GST_CLOCK_TIME_NONE);
         for (auto& [pad, id] : gate_probes) { gst_pad_remove_probe(pad, id); gst_object_unref(pad); }
         if (!ok) return fail("trim seek rejected by source (not seekable?)");
-        spdlog::info("trim applied: {}ms -> {}ms", start_ms, end_ms);
+        SPDLOG_INFO("trim applied: {}ms -> {}ms", start_ms, end_ms);
     }
 
     bool master_written = false;
@@ -414,7 +414,7 @@ std::expected<TranscodeResult, std::string> run_transcode(const TranscodeRequest
                 GError* w = nullptr;
                 gst_message_parse_warning(msg, &w, nullptr);
                 metrics::M().gst_warnings_total->with({"transcode"})->inc();
-                spdlog::warn("gst warning from {}: {}", GST_OBJECT_NAME(msg->src), w ? w->message : "?");
+                SPDLOG_WARN("gst warning from {}: {}", GST_OBJECT_NAME(msg->src), w ? w->message : "?");
                 if (w) g_error_free(w);
                 break;
             }
@@ -435,7 +435,7 @@ std::expected<TranscodeResult, std::string> run_transcode(const TranscodeRequest
             if (!master_written && all_inits_ready()) {
                 publish_master(false);
                 master_written = true;
-                spdlog::info("master playlist published (playable while transcoding)");
+                SPDLOG_INFO("master playlist published (playable while transcoding)");
             }
             gint64 pos = 0;
             if (gst_element_query_position(ctx.pipeline, GST_FORMAT_TIME, &pos) && pos >= 0) {
@@ -465,7 +465,7 @@ std::expected<TranscodeResult, std::string> run_transcode(const TranscodeRequest
     for (const auto& b : ctx.branches) dur = std::max(dur, b->packager->stats().total_duration_s);
     result.duration_ms = static_cast<int64_t>(dur * 1000);
     auto secs = duration_cast<duration<double>>(steady_clock::now() - t0).count();
-    spdlog::info("transcode done in {:.1f}s ({:.2f}x realtime)", secs, secs > 0 ? span_ms / 1000.0 / secs : 0.0);
+    SPDLOG_INFO("transcode done in {:.1f}s ({:.2f}x realtime)", secs, secs > 0 ? span_ms / 1000.0 / secs : 0.0);
     return result;
 }
 

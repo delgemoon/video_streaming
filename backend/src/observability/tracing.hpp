@@ -79,6 +79,7 @@ enum class SpanKind { Internal = 1, Server = 2, Client = 3, Producer = 4, Consum
 class Tracer {
 public:
     static Tracer& global();
+    ~Tracer() { shutdown(); }
 
     // endpoint: e.g. "http://127.0.0.1:4318/v1/traces". Empty disables tracing.
     void configure(std::string endpoint, std::string service_name, std::string service_version);

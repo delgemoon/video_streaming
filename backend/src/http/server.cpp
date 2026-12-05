@@ -65,7 +65,7 @@ void HttpServer::start() {
     acceptor_->set_option(asio::socket_base::reuse_address(true));
     acceptor_->bind(ep);   // throws on conflict -> main() exits with a clear error
     acceptor_->listen(asio::socket_base::max_listen_connections);
-    spdlog::info("HTTP listening on http://{}:{}", cfg_.host, cfg_.port);
+    SPDLOG_INFO("HTTP listening on http://{}:{}", cfg_.host, cfg_.port);
     asio::co_spawn(ioc_, listen(), asio::detached);
     asio::co_spawn(ioc_, heartbeat(), asio::detached);
 }
@@ -90,7 +90,7 @@ asio::awaitable<void> HttpServer::listen() {
         auto [ec, socket] = co_await acceptor.async_accept(as_tuple(use_awaitable));
         if (ec) {
             if (ec == asio::error::operation_aborted) co_return;
-            spdlog::warn("accept: {}", ec.message());
+            SPDLOG_WARN("accept: {}", ec.message());
             continue;
         }
         socket.set_option(tcp::no_delay(true));
@@ -236,7 +236,7 @@ asio::awaitable<void> HttpServer::session(beast::tcp_stream stream) {
                 } catch (const nlohmann::json::exception& e) {
                     jr = JsonResponse::error(http::status::bad_request, std::string("bad request: ") + e.what());
                 } catch (const std::exception& e) {
-                    spdlog::error("handler error {} {}: {}", std::string(hdr.method_string()), path, e.what());
+                    SPDLOG_ERROR("handler error {} {}: {}", std::string(hdr.method_string()), path, e.what());
                     jr = JsonResponse::error(http::status::internal_server_error, e.what());
                 }
                 stream.expires_after(30s);
@@ -287,7 +287,7 @@ asio::awaitable<void> HttpServer::session(beast::tcp_stream stream) {
                     auto [rec, rn] = co_await http::async_read(stream, buffer, p, as_tuple(use_awaitable));
                     if (rec && rec != http::error::need_buffer) {
                         ok = false;
-                        spdlog::warn("upload aborted from {}: {}", remote, rec.message());
+                        SPDLOG_WARN("upload aborted from {}: {}", remote, rec.message());
                         break;
                     }
                     size_t got = chunk.size() - p.get().body().size;
@@ -296,7 +296,7 @@ asio::awaitable<void> HttpServer::session(beast::tcp_stream stream) {
                     if (sink.max_bytes && total > sink.max_bytes) { ok = false; break; }
                     if (got && !sink.write(chunk.data(), got)) {
                         ok = false;
-                        spdlog::error("upload write failed (disk full?)");
+                        SPDLOG_ERROR("upload write failed (disk full?)");
                         break;
                     }
                 }
@@ -379,9 +379,9 @@ asio::awaitable<void> HttpServer::session(beast::tcp_stream stream) {
         if (e.code() != http::error::end_of_stream && e.code() != asio::error::operation_aborted &&
             e.code() != beast::error::timeout && e.code() != asio::error::connection_reset &&
             e.code() != asio::error::broken_pipe)
-            spdlog::debug("session {}: {}", remote, e.what());
+            SPDLOG_DEBUG("session {}: {}", remote, e.what());
     } catch (const std::exception& e) {
-        spdlog::warn("session {} error: {}", remote, e.what());
+        SPDLOG_WARN("session {} error: {}", remote, e.what());
     }
 
     beast::error_code ec;

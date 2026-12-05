@@ -1,0 +1,85 @@
+name: Desktop app packages
+
+on:
+  pull_request:
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop:
+    name: ${{ matrix.platform }} x64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+            target: --linux
+          - os: windows-2022
+            platform: windows
+            target: --win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Test and typecheck
+        run: npm test && npm run typecheck
+
+      - name: Build desktop packages
+        run: npm run package -- ${{ matrix.target }} --x64 --publish never
+
+      - name: Verify Linux packages
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          compgen -G 'release/*.AppImage' > /dev/null
+          compgen -G 'release/*.deb' > /dev/null
+          for package in release/*.deb; do
+            dpkg-deb --info "$package"
+          done
+
+      - name: Verify Windows installer
+        if: matrix.platform == 'windows'
+        run: |
+          set -euo pipefail
+          compgen -G 'release/*.exe' > /dev/null
+
+      - name: Upload desktop packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsp-desktop-${{ matrix.platform }}-x64-${{ github.sha }}
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14

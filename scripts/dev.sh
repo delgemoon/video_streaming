@@ -16,6 +16,16 @@ until curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null; do sleep 0.5; don
 echo "backend ready on http://127.0.0.1:$PORT"
 
 cd "$ROOT/desktop"
+# Node may be installed via nvm (not on PATH in non-interactive shells)
+if ! command -v npm >/dev/null 2>&1; then
+  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+  # shellcheck disable=SC1091
+  [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+fi
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm not found. Install Node.js (./scripts/setup-ubuntu.sh) or open a new terminal so nvm is loaded." >&2
+  exit 1
+fi
 if [ ! -d node_modules ]; then npm install; fi
 if [ -n "${VSP_DEBUG_PORT:-}" ]; then
   VSP_SERVER_URL="http://127.0.0.1:$PORT" npm run dev -- -- --remote-debugging-port="$VSP_DEBUG_PORT"

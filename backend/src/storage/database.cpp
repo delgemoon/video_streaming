@@ -107,8 +107,30 @@ nlohmann::json Video::to_json() const {
             {"updated_at", util::iso8601(updated_at)}};
 }
 
-std::string to_string(LiveStatus s) { return s == LiveStatus::Live ? "live" : "idle"; }
-LiveStatus live_status_from_string(const std::string& s) { return s == "live" ? LiveStatus::Live : LiveStatus::Idle; }
+std::string to_string(LiveStatus s) {
+    switch (s) {
+    case LiveStatus::Idle: return "idle";
+    case LiveStatus::Connecting: return "connecting";
+    case LiveStatus::Live: return "live";
+    case LiveStatus::Reconnecting: return "reconnecting";
+    case LiveStatus::Error: return "error";
+    }
+    return "idle";
+}
+LiveStatus live_status_from_string(const std::string& s) {
+    if (s == "live") return LiveStatus::Live;
+    if (s == "connecting") return LiveStatus::Connecting;
+    if (s == "reconnecting") return LiveStatus::Reconnecting;
+    if (s == "error") return LiveStatus::Error;
+    return LiveStatus::Idle;
+}
+
+std::string LiveStream::masked_source_url() const {
+    auto at = source_url.find('@');
+    auto scheme = source_url.find("://");
+    if (at == std::string::npos || scheme == std::string::npos || at < scheme) return source_url;
+    return source_url.substr(0, scheme + 3) + "***@" + source_url.substr(at + 1);
+}
 
 nlohmann::json LiveStream::to_json() const {
     nlohmann::json rends = nlohmann::json::array();
@@ -116,6 +138,15 @@ nlohmann::json LiveStream::to_json() const {
     return {{"id", id},
             {"name", name},
             {"stream_key", stream_key},
+            {"source_type", source_type},
+            {"source_url", source_url},
+            {"source_url_masked", masked_source_url()},
+            {"rtsp_transport", rtsp_transport},
+            {"rtsp_latency_ms", rtsp_latency_ms},
+            {"output_height", output_height},
+            {"output_fps", output_fps},
+            {"enabled", enabled},
+            {"reconnects", reconnects},
             {"status", to_string(status)},
             {"record", record},
             {"renditions", renditions},
@@ -128,7 +159,7 @@ nlohmann::json LiveStream::to_json() const {
             {"video_codec", video_codec},
             {"audio_codec", audio_codec},
             {"live_renditions", rends},
-            {"playback_url", status == LiveStatus::Live && !current_video_id.empty()
+            {"playback_url", (status == LiveStatus::Live || status == LiveStatus::Reconnecting) && !current_video_id.empty()
                                  ? "/media/" + current_video_id + "/master.m3u8" : ""},
             {"started_at", started_at ? util::iso8601(started_at) : ""},
             {"ended_at", ended_at ? util::iso8601(ended_at) : ""},
@@ -291,7 +322,7 @@ Database::Database(const std::filesystem::path& path) {
     exec("PRAGMA synchronous=NORMAL;");
     exec("PRAGMA busy_timeout=5000;");
     migrate();
-    spdlog::info("database opened at {}", path.string());
+    SPDLOG_INFO("database opened at {}", path.string());
 }
 
 Database::~Database() {
@@ -370,9 +401,26 @@ CREATE TABLE IF NOT EXISTS live_streams (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   sessions INTEGER NOT NULL DEFAULT 0,
-  error TEXT NOT NULL DEFAULT ''
+  error TEXT NOT NULL DEFAULT '',
+  source_type TEXT NOT NULL DEFAULT 'rtmp',
+  source_url TEXT NOT NULL DEFAULT '',
+  rtsp_transport TEXT NOT NULL DEFAULT 'tcp',
+  rtsp_latency_ms INTEGER NOT NULL DEFAULT 200,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  reconnects INTEGER NOT NULL DEFAULT 0,
+  output_height INTEGER NOT NULL DEFAULT 0,
+  output_fps INTEGER NOT NULL DEFAULT 0
 );
 )sql");
+    // additive migration for databases created before RTSP support
+    for (const char* col : {"source_type TEXT NOT NULL DEFAULT 'rtmp'", "source_url TEXT NOT NULL DEFAULT ''",
+                            "rtsp_transport TEXT NOT NULL DEFAULT 'tcp'", "rtsp_latency_ms INTEGER NOT NULL DEFAULT 200",
+                            "enabled INTEGER NOT NULL DEFAULT 0", "reconnects INTEGER NOT NULL DEFAULT 0",
+                            "output_height INTEGER NOT NULL DEFAULT 0", "output_fps INTEGER NOT NULL DEFAULT 0"}) {
+        std::string sql = std::string("ALTER TABLE live_streams ADD COLUMN ") + col;
+        char* err = nullptr;
+        if (sqlite3_exec(db_, sql.c_str(), nullptr, nullptr, &err) != SQLITE_OK) sqlite3_free(err);   // exists
+    }
 }
 
 void Database::insert_video(const Video& v) {
@@ -491,7 +539,8 @@ namespace {
 
 constexpr const char* kLiveCols =
     "id,name,stream_key,status,record,renditions_json,current_video_id,last_video_id,publisher,width,height,fps,"
-    "video_codec,audio_codec,live_renditions_json,started_at,ended_at,created_at,updated_at,sessions,error";
+    "video_codec,audio_codec,live_renditions_json,started_at,ended_at,created_at,updated_at,sessions,error,"
+    "source_type,source_url,rtsp_transport,rtsp_latency_ms,enabled,reconnects,output_height,output_fps";
 
 LiveStream read_live(Stmt& st) {
     LiveStream s;
@@ -519,6 +568,16 @@ LiveStream read_live(Stmt& st) {
     s.updated_at = st.i64(c++);
     s.sessions = static_cast<int>(st.i64(c++));
     s.error = st.text(c++);
+    s.source_type = st.text(c++);
+    s.source_url = st.text(c++);
+    s.rtsp_transport = st.text(c++);
+    s.rtsp_latency_ms = static_cast<unsigned>(st.i64(c++));
+    s.enabled = st.i64(c++) != 0;
+    s.reconnects = static_cast<int>(st.i64(c++));
+    s.output_height = static_cast<unsigned>(st.i64(c++));
+    s.output_fps = static_cast<unsigned>(st.i64(c++));
+    if (s.source_type.empty()) s.source_type = "rtmp";
+    if (s.rtsp_transport.empty()) s.rtsp_transport = "tcp";
     return s;
 }
 
@@ -545,6 +604,14 @@ void bind_live(Stmt& st, const LiveStream& s, int i) {
     st.bind(i++, s.updated_at);
     st.bind(i++, int64_t{s.sessions});
     st.bind(i++, s.error);
+    st.bind(i++, s.source_type);
+    st.bind(i++, s.source_url);
+    st.bind(i++, s.rtsp_transport);
+    st.bind(i++, int64_t{s.rtsp_latency_ms});
+    st.bind(i++, int64_t{s.enabled ? 1 : 0});
+    st.bind(i++, int64_t{s.reconnects});
+    st.bind(i++, int64_t{s.output_height});
+    st.bind(i++, int64_t{s.output_fps});
 }
 
 } // namespace
@@ -553,7 +620,8 @@ void Database::insert_live(const LiveStream& s) {
     std::lock_guard lk(mu_);
     Stmt st(db_, "INSERT INTO live_streams (id,name,stream_key,status,record,renditions_json,current_video_id,"
                  "last_video_id,publisher,width,height,fps,video_codec,audio_codec,live_renditions_json,started_at,"
-                 "ended_at,created_at,updated_at,sessions,error) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                 "ended_at,created_at,updated_at,sessions,error,source_type,source_url,rtsp_transport,rtsp_latency_ms,"
+                 "enabled,reconnects,output_height,output_fps) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     st.bind(1, s.id);
     bind_live(st, s, 2);
     st.step();
@@ -563,10 +631,10 @@ void Database::update_live(const LiveStream& s) {
     std::lock_guard lk(mu_);
     Stmt st(db_, "UPDATE live_streams SET name=?,stream_key=?,status=?,record=?,renditions_json=?,current_video_id=?,"
                  "last_video_id=?,publisher=?,width=?,height=?,fps=?,video_codec=?,audio_codec=?,"
-                 "live_renditions_json=?,started_at=?,ended_at=?,created_at=?,updated_at=?,sessions=?,error=? "
-                 "WHERE id=?");
+                 "live_renditions_json=?,started_at=?,ended_at=?,created_at=?,updated_at=?,sessions=?,error=?,"
+                 "source_type=?,source_url=?,rtsp_transport=?,rtsp_latency_ms=?,enabled=?,reconnects=?,output_height=?,output_fps=? WHERE id=?");
     bind_live(st, s, 1);
-    st.bind(21, s.id);
+    st.bind(29, s.id);
     st.step();
 }
 

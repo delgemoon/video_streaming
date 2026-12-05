@@ -33,6 +33,13 @@ struct Config {
     std::vector<std::string> live_renditions = {"720p", "480p", "360p"};   // encoded ABR tiers below source
     unsigned live_block_timeout_ms = 3000;      // max hold for _HLS_msn blocking reloads
     unsigned live_decode_hw = 1;                // prefer hardware decoder for the ABR branch
+    // ---- live source resilience
+    unsigned live_reconnect_max = 0;            // RTSP: max consecutive reconnect attempts (0 = forever)
+    unsigned live_reconnect_backoff_max_s = 30; // RTSP: backoff cap (1,2,4,… up to this)
+    unsigned live_rtmp_grace_s = 30;            // RTMP: keep the session open this long for the publisher to return
+    unsigned live_stall_timeout_s = 10;         // no video frames → reconnect
+    unsigned live_connect_timeout_s = 20;       // no first frame → reconnect
+    unsigned live_rtsp_timeout_s = 10;          // rtspsrc network timeouts
 
     // ---- observability
     std::string otlp_endpoint;                  // e.g. http://127.0.0.1:4318/v1/traces; empty = tracing off

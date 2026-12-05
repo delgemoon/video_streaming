@@ -23,6 +23,7 @@ if [[ "${1:-}" != "--no-node" ]]; then
     echo "==> Node.js LTS via nvm"
     export NVM_DIR="$HOME/.nvm"
     if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+      # the installer appends the loader to ~/.bashrc / ~/.zshrc so new terminals find node
       curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
     fi
     # shellcheck disable=SC1091
@@ -30,6 +31,7 @@ if [[ "${1:-}" != "--no-node" ]]; then
     nvm install --lts
   fi
   echo "node $(node --version), npm $(npm --version)"
+  echo "   (open a new terminal, or run: source ~/.nvm/nvm.sh)"
 fi
 
 echo

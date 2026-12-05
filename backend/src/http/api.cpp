@@ -1,7 +1,9 @@
 #include "http/api.hpp"
 
 #include "core/util.hpp"
+#include "live/rtsp_transport.hpp"
 #include "media/ladder.hpp"
+#include "observability/system_stats.hpp"
 #include "observability/vsp_metrics.hpp"
 
 #include <fstream>
@@ -19,6 +21,36 @@ json parse_body(const RequestContext& ctx) {
     auto j = json::parse(ctx.body, nullptr, false);
     if (j.is_discarded()) throw std::invalid_argument("invalid JSON body");
     return j;
+}
+
+bool integer_in_range(const json& value, uint64_t max) {
+    if (value.is_number_unsigned()) return value.get<uint64_t>() <= max;
+    if (!value.is_number_integer()) return false;
+    const auto n = value.get<int64_t>();
+    return n >= 0 && static_cast<uint64_t>(n) <= max;
+}
+
+std::optional<std::string> validate_live_settings(const json& body) {
+    if (body.contains("output_height") &&
+        (!integer_in_range(body["output_height"], 2160) ||
+         (body["output_height"].get<unsigned>() != 0 &&
+          (body["output_height"].get<unsigned>() < 144 || body["output_height"].get<unsigned>() % 2))))
+        return "output_height must be 0 or an even number from 144 to 2160";
+    if (body.contains("output_fps") && !integer_in_range(body["output_fps"], 60))
+        return "output_fps must be an integer from 0 to 60";
+    if (body.contains("rtsp_latency_ms") && !integer_in_range(body["rtsp_latency_ms"], 10000))
+        return "rtsp_latency_ms must be an integer from 0 to 10000";
+    if (body.contains("rtsp_transport")) {
+        if (!body["rtsp_transport"].is_string() || !rtsp_protocol_flags(body["rtsp_transport"].get<std::string>()))
+            return "rtsp_transport must be auto, tcp, udp, udp-mcast, tcp+udp, udp+tcp, udp+udp-mcast or tcp+udp-mcast";
+    }
+    if (body.contains("source_url") && !body["source_url"].is_string())
+        return "source_url must be a string";
+    return std::nullopt;
+}
+
+bool valid_rtsp_url(const std::string& url) {
+    return url.starts_with("rtsp://") || url.starts_with("rtsps://");
 }
 
 json ladder_json() {
@@ -81,6 +113,10 @@ void register_routes(Router& r, App& app) {
                                                     {"otlp_endpoint", app.cfg.otlp_endpoint},
                                                     {"otlp_endpoint_public", app.cfg.otlp_endpoint_public}}},
                                  {"live", {{"enabled", app.live != nullptr},
+                                           {"sources", json::array({"rtmp", "rtsp"})},
+                                           {"reconnect_backoff_max_s", app.cfg.live_reconnect_backoff_max_s},
+                                           {"rtmp_grace_s", app.cfg.live_rtmp_grace_s},
+                                           {"stall_timeout_s", app.cfg.live_stall_timeout_s},
                                            {"rtmp_port", app.cfg.rtmp_port},
                                            {"rtmp_app", app.cfg.rtmp_app},
                                            {"segment_ms", app.cfg.live_segment_ms},
@@ -209,7 +245,7 @@ void register_routes(Router& r, App& app) {
             vv->updated_at = util::now_ms();
             app.db.update_video(*vv);
             Job job = app.jobs.enqueue_transcode(vv->id);
-            spdlog::info("upload complete for video {} ({} bytes), job {}", id, total, job.id);
+            SPDLOG_INFO("upload complete for video {} ({} bytes), job {}", id, total, job.id);
             return JsonResponse::ok({{"video", app.db.get_video(id)->to_json()}, {"job", job.to_json()}});
         };
         return us;
@@ -293,13 +329,43 @@ void register_routes(Router& r, App& app) {
     });
 
     r.add_json(http::verb::post, "/api/live", [&, live_json](const RequestContext& ctx) {
-        if (!app.live) return JsonResponse::error(http::status::service_unavailable, "RTMP ingest is disabled");
+        if (!app.live) return JsonResponse::error(http::status::service_unavailable, "live ingest is disabled");
         json body = parse_body(ctx);
-        std::vector<std::string> rends;
+        if (auto err = validate_live_settings(body)) return JsonResponse::error(http::status::bad_request, *err);
+        LiveManager::CreateParams p;
+        p.name = util::trim(body.value("name", ""));
+        p.source_type = body.value("source_type", "rtmp");
+        p.source_url = util::trim(body.value("source_url", ""));
+        p.rtsp_transport = body.value("rtsp_transport", "tcp");
+        p.rtsp_latency_ms = body.value("rtsp_latency_ms", 200u);
+        p.output_height = body.value("output_height", 0u);
+        p.output_fps = body.value("output_fps", 0u);
+        p.record = body.value("record", true);
+        p.enabled = body.value("enabled", true);
         if (body.contains("renditions") && body["renditions"].is_array())
-            for (const auto& x : body["renditions"]) if (x.is_string()) rends.push_back(x.get<std::string>());
-        auto s = app.live->create(util::trim(body.value("name", "")), body.value("record", true), rends);
+            for (const auto& x : body["renditions"]) if (x.is_string()) p.renditions.push_back(x.get<std::string>());
+        if (p.source_type != "rtmp" && p.source_type != "rtsp")
+            return JsonResponse::error(http::status::bad_request, "source_type must be rtmp or rtsp");
+        if (p.source_type == "rtsp" && !valid_rtsp_url(p.source_url))
+            return JsonResponse::error(http::status::bad_request, "source_url must start with rtsp:// or rtsps://");
+        auto s = app.live->create(p);
         return JsonResponse::created(live_json(ctx, s));
+    });
+
+    r.add_json(http::verb::post, "/api/live/{id}/start", [&, live_json](const RequestContext& ctx) {
+        if (!app.live) return JsonResponse::error(http::status::service_unavailable, "live ingest is disabled");
+        std::string err;
+        if (!app.live->start_stream(ctx.params.at("id"), err)) return JsonResponse::error(http::status::conflict, err);
+        auto s = app.db.get_live(ctx.params.at("id"));
+        return JsonResponse::ok(live_json(ctx, *s));
+    });
+
+    r.add_json(http::verb::get, "/api/live/{id}/events", [&](const RequestContext& ctx) {
+        if (!app.live) return JsonResponse::error(http::status::service_unavailable, "live ingest is disabled");
+        json arr = json::array();
+        for (const auto& e : app.live->events(ctx.params.at("id"), std::clamp(std::stoul(ctx.query_or("limit", "100")), 1ul, 200ul)))
+            arr.push_back(e.to_json());
+        return JsonResponse::ok({{"events", arr}, {"pipeline", app.live->pipeline_description(ctx.params.at("id"))}});
     });
 
     r.add_json(http::verb::get, "/api/live/{id}", [&, live_json](const RequestContext& ctx) {
@@ -312,8 +378,21 @@ void register_routes(Router& r, App& app) {
         auto s = app.db.get_live(ctx.params.at("id"));
         if (!s) return JsonResponse::error(http::status::not_found, "live stream not found");
         json body = parse_body(ctx);
+        if (app.live && app.live->is_active(s->id) &&
+            (body.contains("source_url") || body.contains("rtsp_transport") || body.contains("rtsp_latency_ms") ||
+             body.contains("output_height") || body.contains("output_fps")))
+            return JsonResponse::error(http::status::conflict, "stop the stream before changing its source or output settings");
+        if (auto err = validate_live_settings(body)) return JsonResponse::error(http::status::bad_request, *err);
+        if (body.contains("source_url") && s->source_type == "rtsp" &&
+            !valid_rtsp_url(util::trim(body["source_url"].get<std::string>())))
+            return JsonResponse::error(http::status::bad_request, "source_url must start with rtsp:// or rtsps://");
+        if (body.contains("output_height")) s->output_height = body["output_height"].get<unsigned>();
+        if (body.contains("output_fps")) s->output_fps = body["output_fps"].get<unsigned>();
         if (body.contains("name")) s->name = util::trim(body["name"].get<std::string>());
         if (body.contains("record")) s->record = body["record"].get<bool>();
+        if (body.contains("source_url")) s->source_url = util::trim(body["source_url"].get<std::string>());
+        if (body.contains("rtsp_transport")) s->rtsp_transport = body["rtsp_transport"].get<std::string>();
+        if (body.contains("rtsp_latency_ms")) s->rtsp_latency_ms = body["rtsp_latency_ms"].get<unsigned>();
         if (body.contains("renditions") && body["renditions"].is_array()) {
             s->renditions.clear();
             for (const auto& x : body["renditions"]) if (x.is_string()) s->renditions.push_back(x.get<std::string>());
@@ -338,8 +417,12 @@ void register_routes(Router& r, App& app) {
 
     r.add_json(http::verb::post, "/api/live/{id}/stop", [&](const RequestContext& ctx) {
         if (!app.live || !app.live->stop(ctx.params.at("id")))
-            return JsonResponse::error(http::status::conflict, "stream is not live");
+            return JsonResponse::error(http::status::conflict, "stream is not active");
         return JsonResponse::ok({{"stopping", ctx.params.at("id")}});
+    });
+
+    r.add_json(http::verb::get, "/api/system/stats", [&](const RequestContext&) {
+        return JsonResponse::ok(SystemStats::global().last().to_json());
     });
 
     r.add_json(http::verb::delete_, "/api/live/{id}", [&](const RequestContext& ctx) {

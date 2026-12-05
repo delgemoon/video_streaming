@@ -20,7 +20,7 @@
  },
  "panels": [
   {
-   "id": 197,
+   "id": 236,
    "type": "stat",
    "title": "Active players",
    "description": "",
@@ -42,7 +42,7 @@
      },
      "expr": "sum(vsp_player_sessions) by (mode)",
      "legendFormat": "{{mode}}",
-     "refId": "R198"
+     "refId": "R237"
     }
    ],
    "fieldConfig": {
@@ -74,7 +74,7 @@
    }
   },
   {
-   "id": 199,
+   "id": 238,
    "type": "stat",
    "title": "Startup p50",
    "description": "",
@@ -96,7 +96,7 @@
      },
      "expr": "histogram_quantile(0.5, sum(rate(vsp_player_startup_seconds_bucket[15m])) by (le))",
      "legendFormat": "",
-     "refId": "R200"
+     "refId": "R239"
     }
    ],
    "fieldConfig": {
@@ -136,7 +136,7 @@
    }
   },
   {
-   "id": 201,
+   "id": 240,
    "type": "stat",
    "title": "Rebuffers / min",
    "description": "",
@@ -158,7 +158,7 @@
      },
      "expr": "sum(rate(vsp_player_events_total{event=\"rebuffer\"}[5m]))*60",
      "legendFormat": "",
-     "refId": "R202"
+     "refId": "R241"
     }
    ],
    "fieldConfig": {
@@ -198,7 +198,7 @@
    }
   },
   {
-   "id": 203,
+   "id": 242,
    "type": "stat",
    "title": "Live latency p90",
    "description": "",
@@ -220,7 +220,7 @@
      },
      "expr": "histogram_quantile(0.9, sum(rate(vsp_player_live_latency_seconds_bucket[5m])) by (le))",
      "legendFormat": "",
-     "refId": "R204"
+     "refId": "R243"
     }
    ],
    "fieldConfig": {
@@ -260,7 +260,7 @@
    }
   },
   {
-   "id": 205,
+   "id": 244,
    "type": "stat",
    "title": "Errors (1h)",
    "description": "",
@@ -282,7 +282,7 @@
      },
      "expr": "sum(increase(vsp_player_events_total{event=~\"error|fatal\"}[1h]))",
      "legendFormat": "",
-     "refId": "R206"
+     "refId": "R245"
     }
    ],
    "fieldConfig": {
@@ -318,7 +318,7 @@
    }
   },
   {
-   "id": 207,
+   "id": 246,
    "type": "stat",
    "title": "Level switches / min",
    "description": "",
@@ -340,7 +340,7 @@
      },
      "expr": "sum(rate(vsp_player_events_total{event=\"level_switch\"}[5m]))*60",
      "legendFormat": "",
-     "refId": "R208"
+     "refId": "R247"
     }
    ],
    "fieldConfig": {
@@ -372,7 +372,7 @@
    }
   },
   {
-   "id": 209,
+   "id": 248,
    "type": "row",
    "title": "Experience",
    "collapsed": false,
@@ -385,7 +385,7 @@
    "panels": []
   },
   {
-   "id": 211,
+   "id": 250,
    "type": "timeseries",
    "title": "Events per minute",
    "description": "",
@@ -407,7 +407,7 @@
      },
      "expr": "sum(rate(vsp_player_events_total[5m])) by (event, mode)*60",
      "legendFormat": "{{event}} ({{mode}})",
-     "refId": "R210"
+     "refId": "R249"
     }
    ],
    "fieldConfig": {
@@ -442,7 +442,7 @@
    }
   },
   {
-   "id": 212,
+   "id": 251,
    "type": "heatmap",
    "title": "Startup time",
    "description": "",
@@ -486,7 +486,7 @@
    }
   },
   {
-   "id": 213,
+   "id": 252,
    "type": "heatmap",
    "title": "Live latency reported by players",
    "description": "",
@@ -530,7 +530,7 @@
    }
   },
   {
-   "id": 214,
+   "id": 253,
    "type": "heatmap",
    "title": "Rebuffer stall length",
    "description": "",
@@ -574,7 +574,7 @@
    }
   },
   {
-   "id": 215,
+   "id": 254,
    "type": "row",
    "title": "Correlate with server",
    "collapsed": false,
@@ -587,7 +587,7 @@
    "panels": []
   },
   {
-   "id": 218,
+   "id": 257,
    "type": "timeseries",
    "title": "Server part latency vs player latency",
    "description": "",
@@ -609,7 +609,7 @@
      },
      "expr": "histogram_quantile(0.95, sum(rate(vsp_live_part_latency_seconds_bucket[1m])) by (le))",
      "legendFormat": "server part p95",
-     "refId": "R216"
+     "refId": "R255"
     },
     {
      "datasource": {
@@ -618,7 +618,7 @@
      },
      "expr": "histogram_quantile(0.9, sum(rate(vsp_player_live_latency_seconds_bucket[5m])) by (le))",
      "legendFormat": "player p90",
-     "refId": "R217"
+     "refId": "R256"
     }
    ],
    "fieldConfig": {
@@ -653,7 +653,7 @@
    }
   },
   {
-   "id": 221,
+   "id": 260,
    "type": "timeseries",
    "title": "Segment serving p99 vs rebuffers",
    "description": "",
@@ -675,7 +675,7 @@
      },
      "expr": "histogram_quantile(0.99, sum(rate(vsp_http_request_duration_seconds_bucket{route=~\"/media/.*segment\"}[1m])) by (le))",
      "legendFormat": "segment p99 (s)",
-     "refId": "R219"
+     "refId": "R258"
     },
     {
      "datasource": {
@@ -684,7 +684,7 @@
      },
      "expr": "sum(rate(vsp_player_events_total{event=\"rebuffer\"}[5m]))*60",
      "legendFormat": "rebuffers/min",
-     "refId": "R220"
+     "refId": "R259"
     }
    ],
    "fieldConfig": {

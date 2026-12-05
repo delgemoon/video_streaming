@@ -11,6 +11,9 @@ interface Props {
   progress?: JobProgressEvent
   onClose: () => void
   otlpEndpoint?: string
+  embedded?: boolean
+  streamState?: string
+  onOpen?: () => void
 }
 
 interface Stats {
@@ -24,7 +27,7 @@ interface Stats {
   resolution: string
 }
 
-export default function Player({ client, item: video, progress, onClose, otlpEndpoint }: Props) {
+export default function Player({ client, item: video, progress, onClose, otlpEndpoint, embedded = false, streamState, onOpen }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const [stats, setStats] = useState<Stats>({
@@ -39,7 +42,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
   })
   const [manualLevel, setManualLevel] = useState(-1)
   const [error, setError] = useState('')
-  const [showStats, setShowStats] = useState(true)
+  const [showStats, setShowStats] = useState(!embedded)
   const src = client.url(video.playback_url)
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
       return
     }
 
+    let retry: ReturnType<typeof setTimeout> | undefined
     const hls = new Hls({
       debug: localStorage.getItem('vsp.hlsDebug') === '1',
       lowLatencyMode: true,
@@ -63,7 +67,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
       ...(video.live ? {} : { liveSyncDuration: 3 }),
       liveDurationInfinity: video.live,
       startLevel: -1,
-      capLevelToPlayerSize: false
+      capLevelToPlayerSize: embedded
     })
     hlsRef.current = hls
     const qoe = new PlayerQoe({ client, mode: video.live ? 'live' : 'vod', itemId: video.id, otlpEndpoint })
@@ -73,16 +77,18 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       el.play().catch(() => {})
     })
-    hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => setStats((s) => ({ ...s, level: d.level })))
-    hls.on(Hls.Events.LEVEL_LOADED, (_, d) =>
-      setStats((s) => ({ ...s, live: d.details.live }))
-    )
+    if (!embedded) {
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => setStats((s) => ({ ...s, level: d.level })))
+      hls.on(Hls.Events.LEVEL_LOADED, (_, d) =>
+        setStats((s) => ({ ...s, live: d.details.live }))
+      )
+    }
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal) return
       switch (data.type) {
         case Hls.ErrorTypes.NETWORK_ERROR:
           setError(`Network error: ${data.details} — retrying…`)
-          setTimeout(() => hls.startLoad(), 1000)
+          retry = setTimeout(() => hls.startLoad(), 1000)
           break
         case Hls.ErrorTypes.MEDIA_ERROR:
           setError(`Media error: ${data.details} — recovering…`)
@@ -94,7 +100,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
       }
     })
 
-    const timer = setInterval(() => {
+    const timer = embedded ? undefined : setInterval(() => {
       const v = videoRef.current
       if (!v) return
       let buffer = 0
@@ -117,11 +123,12 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
 
     return () => {
       clearInterval(timer)
+      clearTimeout(retry)
       void qoe.stop()
       hls.destroy()
       hlsRef.current = null
     }
-  }, [src, video.live, video.id, client, otlpEndpoint])
+  }, [src, video.live, video.id, client, otlpEndpoint, embedded])
 
   // When a processing video finishes, reload so the player picks up the final VOD playlist.
   const wasProcessing = useRef(video.status === 'processing')
@@ -142,18 +149,19 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
   }
 
   useEffect(() => {
+    if (embedded) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, embedded])
 
   const current = stats.levels[stats.level]
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="player" onClick={(e) => e.stopPropagation()}>
-        <header className="player-header">
+    <div className={embedded ? 'grid-player-container' : 'modal-backdrop'} onClick={embedded ? undefined : onClose}>
+      <div className={`player${embedded ? ' player-embedded' : ''}`} onClick={(e) => e.stopPropagation()}>
+        {!embedded && <header className="player-header">
           <div>
             <h2>{video.title}</h2>
             <div className="muted small">
@@ -174,12 +182,26 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
               ))}
             </select>
             <button className="btn" onClick={() => setShowStats((s) => !s)}>Stats</button>
-            <button className="btn" onClick={onClose}>✕</button>
+            <button className="btn" onClick={onClose} aria-label="Close player">✕</button>
           </div>
-        </header>
+        </header>}
 
         <div className="video-wrap">
-          <video ref={videoRef} controls playsInline />
+          <video ref={videoRef} controls playsInline muted={embedded} aria-label={video.title} />
+          {embedded && (
+            <div className="grid-tile-bar">
+              <div className="grid-tile-label">
+                <span className={`grid-tile-state ${streamState === 'live' ? 'live' : 'reconnecting'}`}>
+                  {streamState === 'live' ? 'LIVE' : 'RECONNECTING'}
+                </span>
+                <span className="grid-tile-title" title={video.title}>{video.title}</span>
+              </div>
+              <div className="grid-tile-actions">
+                {onOpen && <button className="grid-tile-button" onClick={onOpen} aria-label={`Open ${video.title} player`} title="Open player">⤢</button>}
+                <button className="grid-tile-button" onClick={onClose} aria-label={`Remove ${video.title} from grid`} title="Remove from grid">✕</button>
+              </div>
+            </div>
+          )}
           {showStats && (
             <div className="stats-overlay mono">
               <div>level: {stats.level >= 0 && current ? `${current.height}p @ ${fmtBitrate(current.bitrate)}` : '—'}</div>
@@ -191,10 +213,10 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
               <div>mode: {video.live ? 'LIVE' : stats.live ? 'EVENT (in progress)' : 'VOD'}</div>
             </div>
           )}
-          {error && <div className="player-error">{error}</div>}
         </div>
+        {error && <div className="player-error" role="alert">{error}</div>}
 
-        <footer className="player-footer muted small">
+        {!embedded && <footer className="player-footer muted small">
           <span className="mono">{src}</span>
           <span>
             {video.renditions
@@ -203,7 +225,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
               .join(' · ')}
             {video.duration_ms ? ` · ${fmtDuration(video.duration_ms)}` : ''}
           </span>
-        </footer>
+        </footer>}
       </div>
     </div>
   )

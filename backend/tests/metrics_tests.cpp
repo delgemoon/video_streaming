@@ -3,6 +3,7 @@
 #include "observability/metrics.hpp"
 #include "observability/tracing.hpp"
 #include "observability/vsp_metrics.hpp"
+#include <boost/test/unit_test.hpp>
 
 #include <cstdio>
 #include <string>
@@ -12,15 +13,11 @@
 using namespace vsp;
 
 namespace {
-int failures = 0;
-#define CHECK(c)                                                                                        \
-    do {                                                                                                \
-        if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; }              \
-    } while (0)
+#define CHECK(c) BOOST_CHECK(c)
 bool contains(const std::string& h, const std::string& n) { return h.find(n) != std::string::npos; }
 } // namespace
 
-int main() {
+BOOST_AUTO_TEST_CASE(registry_exposition_and_concurrency) {
     metrics::Registry reg;
 
     // counters / gauges / labels / escaping
@@ -75,7 +72,8 @@ int main() {
         CHECK(th->get()->sum() >= 0.002);
     }
 
-    // route normalisation
+}
+BOOST_AUTO_TEST_CASE(metric_route_normalisation) {
     CHECK(metrics::route_label("/media/abc123/v_720p/seg_000012.m4s") == "/media/:id/:rendition/segment");
     CHECK(metrics::route_label("/media/abc123/v_720p/index.m3u8") == "/media/:id/:rendition/index.m3u8");
     CHECK(metrics::route_label("/media/abc123/master.m3u8") == "/media/:id/master.m3u8");
@@ -86,12 +84,14 @@ int main() {
     CHECK(metrics::media_kind("/media/x/a/seg_1.m4s") == "segment");
     CHECK(metrics::media_kind("/media/x/a/init.mp4") == "init");
 
-    // global registry: all VSP families resolve and expose without throwing
+}
+BOOST_AUTO_TEST_CASE(global_metric_families) {
     auto& M = metrics::M();
     M.http_requests_total->with({"/api/health", "GET", "200"})->inc();
     CHECK(contains(metrics::Registry::global().expose(), "vsp_http_requests_total{route=\"/api/health\",method=\"GET\",status=\"200\"} 1"));
 
-    // tracing: disabled tracer gives non-recording spans; traceparent parsing
+}
+BOOST_AUTO_TEST_CASE(trace_context_roundtrip_and_disabled_tracing) {
     auto s = trace::T().start("noop");
     CHECK(!s->recording());
     s->set_attribute("k", "v");
@@ -102,10 +102,4 @@ int main() {
     CHECK(!trace::SpanContext::from_traceparent("garbage").valid());
     CHECK(!trace::SpanContext::from_traceparent("00-zz-yy-01").valid());
 
-    if (failures) {
-        std::printf("%d failure(s)\n", failures);
-        return 1;
-    }
-    std::printf("all metrics tests passed\n");
-    return 0;
 }

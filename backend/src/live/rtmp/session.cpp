@@ -81,7 +81,7 @@ asio::awaitable<bool> Session::handshake() {
     auto [ec, n] = co_await asio::async_read(socket_, asio::buffer(c0c1), as_tuple(use_awaitable));
     if (ec) co_return false;
     if (c0c1[0] != 3) {
-        spdlog::warn("rtmp[{}] unsupported RTMP version {} from {}", id_, c0c1[0], remote_);
+        SPDLOG_WARN("rtmp[{}] unsupported RTMP version {} from {}", id_, c0c1[0], remote_);
         co_return false;
     }
 
@@ -113,7 +113,7 @@ asio::awaitable<bool> Session::handshake() {
 
 asio::awaitable<void> Session::run() {
     auto self = shared_from_this();
-    spdlog::info("rtmp[{}] connection from {}", id_, remote_);
+    SPDLOG_INFO("rtmp[{}] connection from {}", id_, remote_);
     metrics::M().rtmp_connections->get()->inc();
     struct ConnGauge { ~ConnGauge() { metrics::M().rtmp_connections->get()->dec(); } } conn_gauge;
 
@@ -130,11 +130,11 @@ asio::awaitable<void> Session::run() {
         timer.cancel();
         if (!ok) {
             metrics::M().rtmp_errors_total->with({timed_out ? "handshake_timeout" : "handshake"})->inc();
-            spdlog::info("rtmp[{}] handshake failed{}", id_, timed_out ? " (timeout)" : "");
+            SPDLOG_INFO("rtmp[{}] handshake failed{}", id_, timed_out ? " (timeout)" : "");
             co_return;
         }
     }
-    spdlog::debug("rtmp[{}] handshake complete", id_);
+    SPDLOG_DEBUG("rtmp[{}] handshake complete", id_);
 
     std::string error;
     while (!closing_) {
@@ -148,7 +148,7 @@ asio::awaitable<void> Session::run() {
         timer.cancel();
         if (ec) {
             if (ec != asio::error::eof && ec != asio::error::operation_aborted && !closing_)
-                spdlog::debug("rtmp[{}] read: {}", id_, ec.message());
+                SPDLOG_DEBUG("rtmp[{}] read: {}", id_, ec.message());
             break;
         }
         in_len_ += n;
@@ -159,7 +159,7 @@ asio::awaitable<void> Session::run() {
         size_t consumed = reader_.feed(in_.data(), in_len_, error);
         if (!error.empty()) {
             metrics::M().rtmp_errors_total->with({"protocol"})->inc();
-            spdlog::warn("rtmp[{}] protocol error: {}", id_, error);
+            SPDLOG_WARN("rtmp[{}] protocol error: {}", id_, error);
             break;
         }
         if (consumed < in_len_) std::memmove(in_.data(), in_.data() + consumed, in_len_ - consumed);
@@ -196,7 +196,7 @@ asio::awaitable<void> Session::run() {
     boost::system::error_code ec;
     socket_.shutdown(asio::ip::tcp::socket::shutdown_both, ec);
     socket_.close(ec);
-    spdlog::info("rtmp[{}] closed ({} bytes)", id_, bytes_in_);
+    SPDLOG_INFO("rtmp[{}] closed ({} bytes)", id_, bytes_in_);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -249,7 +249,7 @@ void Session::on_message(const MessageHeader& hdr, MessageBuffer buf) {
     case kVideo:
         break;   // media before publish(): ignore
     default:
-        spdlog::debug("rtmp[{}] ignoring message type {} ({} bytes)", id_, hdr.type, len);
+        SPDLOG_DEBUG("rtmp[{}] ignoring message type {} ({} bytes)", id_, hdr.type, len);
     }
 }
 
@@ -260,7 +260,7 @@ void Session::on_control(const MessageHeader& hdr, const uint8_t* d, size_t len)
             uint32_t n = rd32(d) & 0x7fffffff;
             if (n >= 1 && n <= 0xffffff) {
                 reader_.set_chunk_size(n);
-                spdlog::debug("rtmp[{}] peer chunk size {}", id_, n);
+                SPDLOG_DEBUG("rtmp[{}] peer chunk size {}", id_, n);
             }
         }
         break;
@@ -297,7 +297,7 @@ void Session::on_command(const MessageHeader& hdr, const uint8_t* d, size_t len)
     const std::string& name = vals[0].str();
     double txid = vals.size() > 1 ? vals[1].number() : 0;
     const amf0::Value* cmd = vals.size() > 2 ? &vals[2] : nullptr;
-    spdlog::debug("rtmp[{}] command '{}' tx={}", id_, name, txid);
+    SPDLOG_DEBUG("rtmp[{}] command '{}' tx={}", id_, name, txid);
 
     if (name == "connect") {
         if (cmd) {
@@ -319,7 +319,7 @@ void Session::on_command(const MessageHeader& hdr, const uint8_t* d, size_t len)
                                    {"description", "Connection succeeded."},
                                    {"objectEncoding", 0.0}}});
         connected_ = true;
-        spdlog::info("rtmp[{}] connect app='{}' client='{}'", id_, app_, flash_version_);
+        SPDLOG_INFO("rtmp[{}] connect app='{}' client='{}'", id_, app_, flash_version_);
     } else if (name == "createStream") {
         send_command(kCommandCsid, 0, {"_result", txid, amf0::Null{}, 1.0});
     } else if (name == "releaseStream" || name == "FCPublish" || name == "FCUnpublish") {
@@ -352,7 +352,7 @@ void Session::on_command(const MessageHeader& hdr, const uint8_t* d, size_t len)
         std::string reason;
         auto sink = handler_.on_publish(req, reason);
         if (!sink) {
-            spdlog::warn("rtmp[{}] publish '{}' rejected: {}", id_, req.stream_name, reason);
+            SPDLOG_WARN("rtmp[{}] publish '{}' rejected: {}", id_, req.stream_name, reason);
             send_on_status(hdr.stream_id, "error", "NetStream.Publish.BadName", reason.empty() ? "Rejected" : reason);
             closing_ = true;
             return;
@@ -362,7 +362,7 @@ void Session::on_command(const MessageHeader& hdr, const uint8_t* d, size_t len)
         publish_stream_id_ = hdr.stream_id;
         send_user_control(0, hdr.stream_id);   // StreamBegin
         send_on_status(hdr.stream_id, "status", "NetStream.Publish.Start", "Publishing " + req.stream_name);
-        spdlog::info("rtmp[{}] publishing '{}/{}' ({}) from {}", id_, app_, req.stream_name, type, remote_);
+        SPDLOG_INFO("rtmp[{}] publishing '{}/{}' ({}) from {}", id_, app_, req.stream_name, type, remote_);
     } else if (name == "deleteStream" || name == "closeStream") {
         end_publish(name);
     } else if (name == "play") {
@@ -372,14 +372,14 @@ void Session::on_command(const MessageHeader& hdr, const uint8_t* d, size_t len)
                name == "getStreamLength") {
         // ignore
     } else {
-        spdlog::debug("rtmp[{}] unhandled command '{}'", id_, name);
+        SPDLOG_DEBUG("rtmp[{}] unhandled command '{}'", id_, name);
     }
 }
 
 void Session::end_publish(const std::string& reason) {
     if (!publishing_) return;
     publishing_ = false;
-    spdlog::info("rtmp[{}] publish ended: {}", id_, reason);
+    SPDLOG_INFO("rtmp[{}] publish ended: {}", id_, reason);
     if (sink_) {
         sink_->on_end(reason);
         sink_.reset();

@@ -3,6 +3,7 @@
 // continuation headers), without any sockets.
 #include "live/rtmp/amf0.hpp"
 #include "live/rtmp/chunk.hpp"
+#include <boost/test/unit_test.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -14,11 +15,7 @@ using namespace vsp::rtmp;
 namespace amf0 = vsp::amf0;
 
 namespace {
-int failures = 0;
-#define CHECK(c)                                                                                        \
-    do {                                                                                                \
-        if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; }              \
-    } while (0)
+#define CHECK(c) BOOST_CHECK(c)
 
 struct Collected {
     MessageHeader hdr;
@@ -55,7 +52,7 @@ std::vector<Collected> run_reader(const std::string& bytes, size_t step, uint32_
 }
 } // namespace
 
-int main() {
+BOOST_AUTO_TEST_CASE(amf0_roundtrip) {
     // ---- AMF0 round trip
     {
         amf0::Object obj{{"app", "live"}, {"tcUrl", "rtmp://x/live"}, {"objectEncoding", 0.0}, {"fpad", false}};
@@ -68,7 +65,8 @@ int main() {
         CHECK(vals[2].get("fpad") && std::get<bool>(vals[2].get("fpad")->v) == false);
         CHECK(vals[3].is_null());
     }
-    // ECMA array (as sent in onMetaData) and strict array
+}
+BOOST_AUTO_TEST_CASE(amf0_ecma_and_strict_arrays) {
     {
         std::string ecma;
         ecma.push_back(0x08);
@@ -91,7 +89,8 @@ int main() {
         CHECK(a.size() == 1 && std::holds_alternative<std::shared_ptr<amf0::Array>>(a[0].v));
     }
 
-    // ---- chunk writer -> reader, small chunk size, multiple chunks per message
+}
+BOOST_AUTO_TEST_CASE(chunk_reassembly_at_arbitrary_boundaries) {
     {
         ChunkWriter w;
         w.set_chunk_size(128);
@@ -114,7 +113,8 @@ int main() {
             }
         }
     }
-    // ---- extended timestamp
+}
+BOOST_AUTO_TEST_CASE(chunk_extended_timestamps) {
     {
         ChunkWriter w;
         w.set_chunk_size(128);
@@ -128,7 +128,8 @@ int main() {
         auto got = run_reader(wire, 13);
         CHECK(got.size() == 1 && got[0].hdr.timestamp == 0x01234567 && got[0].payload == payload);
     }
-    // ---- set chunk size mid-stream + interleaved chunk streams + type 1/2/3 headers
+}
+BOOST_AUTO_TEST_CASE(chunk_interleaving_and_compressed_headers) {
     {
         std::string wire;
         auto put32 = [](std::string& o, uint32_t v) {
@@ -144,6 +145,7 @@ int main() {
             put32(p, 4096);
             w.write(wire, 2, h, p);
         }
+
         ChunkWriter w;
         w.set_chunk_size(4096);
         std::vector<uint8_t> v1(3000, 1), a1(200, 2), v2(2500, 3);
@@ -179,11 +181,22 @@ int main() {
             CHECK(got[5].payload == v2);
         }
     }
+}
 
-    if (failures) {
-        std::printf("%d failure(s)\n", failures);
-        return 1;
+BOOST_AUTO_TEST_CASE(amf0_truncated_values_and_long_strings) {
+    const auto encoded = amf0::encode_all({amf0::Object{{"name", "camera"}, {"fps", 30.0}}});
+    for (size_t length = 0; length < encoded.size(); ++length) {
+        size_t pos = 0;
+        BOOST_CHECK(!amf0::decode(reinterpret_cast<const uint8_t*>(encoded.data()), length, pos));
     }
-    std::printf("all rtmp tests passed\n");
-    return 0;
+    const std::string long_string(70000, 'x');
+    const auto wire = amf0::encode_all({long_string, amf0::Undefined{}, -123.5, true, false});
+    auto values = amf0::decode_all(reinterpret_cast<const uint8_t*>(wire.data()), wire.size());
+    BOOST_REQUIRE_EQUAL(values.size(), 5);
+    BOOST_CHECK_EQUAL(values[0].str(), long_string);
+    BOOST_CHECK_EQUAL(values[2].number(), -123.5);
+    const uint8_t invalid[] = {0xff};
+    size_t pos = 0;
+    BOOST_CHECK(!amf0::decode(invalid, sizeof invalid, pos));
+    BOOST_CHECK(amf0::decode_all(invalid, sizeof invalid).empty());
 }

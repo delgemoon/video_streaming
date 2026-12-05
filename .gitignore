@@ -23,3 +23,4 @@ reports/
 
 # observability runtime files
 deploy/observability/.gpu-exporter.*
+__pycache__/

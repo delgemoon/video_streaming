@@ -36,7 +36,7 @@ bool test_pipeline(const std::string& desc, int timeout_s) {
                 GError* e = nullptr;
                 gchar* dbg = nullptr;
                 gst_message_parse_error(msg, &e, &dbg);
-                spdlog::debug("encoder test failed: {} ({})", e ? e->message : "?", dbg ? dbg : "");
+                SPDLOG_DEBUG("encoder test failed: {} ({})", e ? e->message : "?", dbg ? dbg : "");
                 if (e) g_error_free(e);
                 g_free(dbg);
             }
@@ -78,7 +78,7 @@ EncoderDetection detect_encoders(const std::string& preference) {
             c.raw_format, c.element);
         c.usable = test_pipeline(desc, 15);
         c.note = c.usable ? "ok" : "failed self-test";
-        spdlog::info("encoder {:<14} {}", c.element, c.note);
+        SPDLOG_INFO("encoder {:<14} {}", c.element, c.note);
         det.candidates.push_back(c);
     }
 
@@ -92,7 +92,7 @@ EncoderDetection detect_encoders(const std::string& preference) {
     if (preference != "auto" && !preference.empty())
         chosen = pick([&](const EncoderInfo& c) { return c.id == preference; });
     if (!chosen && preference != "auto" && !preference.empty())
-        spdlog::warn("preferred encoder '{}' unavailable, falling back to auto", preference);
+        SPDLOG_WARN("preferred encoder '{}' unavailable, falling back to auto", preference);
     if (!chosen) chosen = pick([](const EncoderInfo& c) { return c.hardware; });
     if (!chosen) chosen = pick([](const EncoderInfo&) { return true; });
     if (!chosen) throw std::runtime_error("no usable H.264 encoder found (install gstreamer1.0-plugins-ugly)");
@@ -107,7 +107,7 @@ EncoderDetection detect_encoders(const std::string& preference) {
     }
     if (det.audio_element.empty()) throw std::runtime_error("no AAC encoder found (install gstreamer1.0-libav)");
 
-    spdlog::info("selected video encoder: {} ({}), audio encoder: {}", det.video.element,
+    SPDLOG_INFO("selected video encoder: {} ({}), audio encoder: {}", det.video.element,
                  det.video.hardware ? "hardware" : "software", det.audio_element);
     return det;
 }

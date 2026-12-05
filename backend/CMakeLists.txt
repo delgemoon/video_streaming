@@ -23,6 +23,15 @@ find_package(nlohmann_json 3.10 REQUIRED)
 find_package(spdlog REQUIRED)
 find_package(Threads REQUIRED)
 
+option(VSP_ENABLE_COVERAGE "Instrument backend code for gcov coverage (GCC only)" OFF)
+if(VSP_ENABLE_COVERAGE)
+  if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    message(FATAL_ERROR "VSP_ENABLE_COVERAGE requires GCC/gcov")
+  endif()
+  add_compile_options(--coverage -O0 -g)
+  add_link_options(--coverage)
+endif()
+
 add_library(vsp_core STATIC
   src/core/config.cpp
   src/core/util.cpp
@@ -47,11 +56,13 @@ add_library(vsp_core STATIC
   src/live/rtmp/chunk.cpp
   src/live/rtmp/session.cpp
   src/live/rtmp/server.cpp
+  src/live/live_output.cpp
   src/live/live_pipeline.cpp
   src/live/live_manager.cpp
   src/observability/metrics.cpp
   src/observability/vsp_metrics.cpp
-  src/observability/tracing.cpp)
+  src/observability/tracing.cpp
+  src/observability/system_stats.cpp)
 
 target_include_directories(vsp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(vsp_core PUBLIC
@@ -60,8 +71,10 @@ target_link_libraries(vsp_core PUBLIC
   Boost::headers
   nlohmann_json::nlohmann_json
   spdlog::spdlog
-  Threads::Threads)
+  Threads::Threads
+  ${CMAKE_DL_LIBS})
 target_compile_definitions(vsp_core PUBLIC
+  SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE
   BOOST_ASIO_NO_DEPRECATED
   VSP_VERSION="${PROJECT_VERSION}")
 target_compile_options(vsp_core PUBLIC -Wall -Wextra -Wno-unused-parameter)
@@ -72,15 +85,41 @@ target_link_libraries(vsp-server PRIVATE vsp_core)
 add_executable(vsp-probe tools/probe_main.cpp)
 target_link_libraries(vsp-probe PRIVATE vsp_core)
 
-add_executable(vsp-mp4-tests tests/mp4_box_tests.cpp)
-target_link_libraries(vsp-mp4-tests PRIVATE vsp_core)
-add_executable(vsp-rtmp-tests tests/rtmp_tests.cpp)
-target_link_libraries(vsp-rtmp-tests PRIVATE vsp_core)
-add_executable(vsp-metrics-tests tests/metrics_tests.cpp)
-target_link_libraries(vsp-metrics-tests PRIVATE vsp_core)
-enable_testing()
-add_test(NAME mp4_box_tests COMMAND vsp-mp4-tests)
-add_test(NAME rtmp_tests COMMAND vsp-rtmp-tests)
-add_test(NAME metrics_tests COMMAND vsp-metrics-tests)
+include(CTest)
+if(BUILD_TESTING)
+  add_library(vsp_test_main STATIC tests/test_main.cpp)
+  target_link_libraries(vsp_test_main PUBLIC Boost::headers)
+  function(vsp_add_test name source)
+    add_executable(vsp-${name}-tests tests/${source})
+    target_link_libraries(vsp-${name}-tests PRIVATE vsp_core vsp_test_main)
+    add_test(NAME ${name}_tests COMMAND vsp-${name}-tests --report_level=detailed)
+    set_tests_properties(${name}_tests PROPERTIES TIMEOUT 90 LABELS unit)
+  endfunction()
+  vsp_add_test(mp4 mp4_box_tests.cpp)
+  vsp_add_test(rtmp rtmp_tests.cpp)
+  vsp_add_test(metrics metrics_tests.cpp)
+  vsp_add_test(packager packager_tests.cpp)
+  vsp_add_test(live-storage live_storage_tests.cpp)
+  vsp_add_test(rtsp-transport rtsp_transport_tests.cpp)
+  vsp_add_test(core core_tests.cpp)
+  vsp_add_test(storage storage_tests.cpp)
+  vsp_add_test(encoder encoder_tests.cpp)
+  vsp_add_test(system-stats system_stats_tests.cpp)
+  vsp_add_test(api api_tests.cpp)
+  vsp_add_test(events events_tests.cpp)
+  vsp_add_test(media media_tests.cpp)
+  set_tests_properties(media_tests PROPERTIES LABELS "integration;cpu")
+  add_library(vsp_fake_nvml SHARED tests/fake_nvml.cpp)
+  set_target_properties(vsp_fake_nvml PROPERTIES OUTPUT_NAME nvidia-ml SOVERSION 1
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-libs")
+  add_dependencies(vsp-system-stats-tests vsp_fake_nvml)
+  set_tests_properties(system-stats_tests PROPERTIES
+    ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:vsp_fake_nvml>;VSP_TEST_NVML_MODE=available")
+  foreach(mode IN ITEMS unavailable empty unsupported partial lost)
+    add_test(NAME system-stats_${mode} COMMAND vsp-system-stats-tests --report_level=detailed)
+    set_tests_properties(system-stats_${mode} PROPERTIES TIMEOUT 30 LABELS unit
+      ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:vsp_fake_nvml>;VSP_TEST_NVML_MODE=${mode}")
+  endforeach()
+endif()
 
 install(TARGETS vsp-server vsp-probe RUNTIME DESTINATION bin)

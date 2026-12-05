@@ -1,0 +1,36 @@
+# Ubuntu/Linux host networking preserves RTSP's negotiated UDP/multicast ports.
+services:
+  backend:
+    image: delgemoon/video-streaming-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: host
+    environment:
+      VSP_HOST: ${VSP_HOST:-0.0.0.0}
+      VSP_PORT: ${VSP_PORT:-8080}
+      VSP_RTMP_PORT: ${VSP_RTMP_PORT:-1935}
+      VSP_DATA_DIR: /data
+      VSP_ENCODER: ${VSP_ENCODER:-x264}
+      VSP_JOBS: ${VSP_JOBS:-1}
+      VSP_LOG_LEVEL: ${VSP_LOG_LEVEL:-info}
+      VSP_OTLP_ENDPOINT: ${VSP_OTLP_ENDPOINT:-}
+      VSP_OTLP_ENDPOINT_PUBLIC: ${VSP_OTLP_ENDPOINT_PUBLIC:-}
+    volumes:
+      - vsp-data:/data
+      - ${VSP_CONFIG_FILE:-./backend/config.example.json}:/etc/vsp/config.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 45s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  vsp-data:

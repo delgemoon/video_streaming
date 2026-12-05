@@ -36,6 +36,47 @@ groups:
         annotations:
           summary: "p95 capture→publish latency {{ $value | printf \"%.2f\" }}s (expected ≈ one part)"
 
+      - alert: LiveSourceReconnecting
+        expr: vsp_live_state{state="reconnecting"} == 1
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Live source {{ $labels.stream }} has been reconnecting for over 1 minute"
+          description: "Camera/publisher is unreachable; the server retries with exponential backoff. Check vsp_live_disconnects_total for the reason."
+
+      - alert: LiveSourceGaveUp
+        expr: vsp_live_state{state="error"} == 1
+        labels: { severity: critical }
+        annotations:
+          summary: "Live source {{ $labels.stream }} is in error (reconnect limit reached or fatal pipeline error)"
+
+      - alert: LiveSourceFlapping
+        expr: increase(vsp_live_disconnects_total[15m]) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.stream }} disconnected {{ $value | printf \"%.0f\" }} times in 15 min ({{ $labels.reason }})"
+
+      - alert: LiveInputFpsLow
+        expr: (vsp_live_input_fps < 0.9 * vsp_live_nominal_fps) and on(stream) (vsp_live_state{state="live"} == 1)
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.stream }} delivers {{ $value | printf \"%.1f\" }} fps, below 90% of its nominal rate"
+          description: "The source is dropping frames or the network is congested upstream of the server."
+
+      - alert: LiveStageLatencyHigh
+        expr: vsp_live_stage_latency_p50_seconds{stage=~"decode|encode|package"} > 0.2
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.stage }} stage p50 latency {{ $value | printf \"%.3f\" }}s on {{ $labels.stream }} {{ $labels.rendition }}"
+
+      - alert: LiveSourceStalled
+        expr: increase(vsp_live_stall_total[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.stream }} stalled (no frames for the configured stall timeout) and was restarted"
+
       - alert: RtmpProtocolErrors
         expr: increase(vsp_rtmp_errors_total[5m]) > 3
         labels: { severity: warning }

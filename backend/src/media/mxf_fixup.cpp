@@ -85,7 +85,7 @@ GstPadProbeReturn on_probe(GstPad* pad, GstPadProbeInfo* info, gpointer) {
         GST_PAD_PROBE_INFO_DATA(info) = gst_event_new_caps(fixed);
         gst_caps_unref(fixed);
         st->prepended = false;
-        spdlog::debug("mxf fixup: rewrote H.264 caps to byte-stream, {} bytes of SPS/PPS queued",
+        SPDLOG_DEBUG("mxf fixup: rewrote H.264 caps to byte-stream, {} bytes of SPS/PPS queued",
                       gst_buffer_get_size(st->header));
         return GST_PAD_PROBE_OK;
     }

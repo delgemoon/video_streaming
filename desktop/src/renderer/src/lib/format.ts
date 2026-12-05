@@ -36,3 +36,15 @@ export function fmtRelative(iso: string): string {
   if (h < 24) return `${h} h ago`
   return new Date(t).toLocaleDateString()
 }
+
+export function fmtMs(seconds: number | undefined): string {
+  if (seconds === undefined || seconds < 0 || !Number.isFinite(seconds)) return '—'
+  if (seconds >= 1) return `${seconds.toFixed(2)} s`
+  const ms = seconds * 1000
+  return ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`
+}
+
+export function fmtPct(ratio: number | undefined, digits = 0): string {
+  if (ratio === undefined || !Number.isFinite(ratio)) return '—'
+  return `${(ratio * 100).toFixed(digits)}%`
+}

@@ -28,7 +28,7 @@ void gst_platform_init() {
             set_rank("avdemux_mxf", static_cast<GstRank>(GST_RANK_PRIMARY + 1));
             set_rank("mxfdemux", GST_RANK_SECONDARY);
             gst_object_unref(av);
-            spdlog::debug("MXF: preferring avdemux_mxf, mxfdemux as fallback");
+            SPDLOG_DEBUG("MXF: preferring avdemux_mxf, mxfdemux as fallback");
         }
     });
 }

@@ -61,7 +61,20 @@ public:
     void feed(const uint8_t* data, size_t len);
     // Live: wall-clock (ms since epoch) at which the newest input media so far arrived at the
     // server. Used to compute ingest-to-published latency for each part.
-    void note_input_arrival(int64_t wall_ms) { last_input_arrival_ms_.store(wall_ms, std::memory_order_relaxed); }
+    void note_input_arrival(int64_t wall_us) { last_input_arrival_us_.store(wall_us, std::memory_order_relaxed); }
+    // Live: wall-clock at which the newest encoded frame entered the muxer feeding this packager.
+    // Part-write time minus this = mux + packaging latency.
+    void note_mux_input(int64_t wall_us) { last_mux_input_us_.store(wall_us, std::memory_order_relaxed); }
+    // Optional per-part latency callback (seconds): end-to-end ingest→published, mux→published.
+    using PartLatencyFn = std::function<void(double e2e_s, double package_s)>;
+    void set_part_latency_listener(PartLatencyFn fn) { std::lock_guard lk(mu_); on_part_latency_ = std::move(fn); }
+
+    // Live: the source is about to be (re)attached with a new pipeline — after a reconnect or a
+    // format change. The current segment is closed, the next ftyp+moov is written to a fresh
+    // init_N.mp4, and the next segment is tagged with EXT-X-DISCONTINUITY and a new EXT-X-MAP.
+    // Sequence numbering, PROGRAM-DATE-TIME and the sliding window continue uninterrupted.
+    void begin_new_source();
+    unsigned discontinuity_count() const;
     // Flushes the current segment, writes the final VOD playlist. Idempotent.
     void finish();
 
@@ -80,10 +93,12 @@ private:
     struct Segment {
         uint64_t index = 0;
         std::string filename;
+        std::string init_uri;          // init file this segment decodes against
         double duration_s = 0;
         uint64_t bytes = 0;
         std::vector<Part> parts;
         bool closed = false;
+        bool discontinuity = false;    // EXT-X-DISCONTINUITY precedes this segment
     };
 
     void process_pending();
@@ -116,7 +131,14 @@ private:
     double dropped_duration_s_ = 0;
     unsigned dropped_segments_ = 0;
     int64_t pdt_anchor_ms_ = 0;       // wall clock of the first fragment (EXT-X-PROGRAM-DATE-TIME)
-    std::atomic<int64_t> last_input_arrival_ms_{0};
+    std::atomic<int64_t> last_input_arrival_us_{0};
+    std::atomic<int64_t> last_mux_input_us_{0};
+    PartLatencyFn on_part_latency_;
+    std::string current_init_uri_ = "init.mp4";
+    unsigned init_generation_ = 0;     // 0 = init.mp4, N = init_N.mp4
+    bool pending_discontinuity_ = false;
+    unsigned discontinuities_ = 0;
+    int64_t gap_started_ms_ = 0;       // wall clock when the previous source detached (PDT gap)
     double max_part_s_ = 0;
     double max_segment_s_ = 0;
 };

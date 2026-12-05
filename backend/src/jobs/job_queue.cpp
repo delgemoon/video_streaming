@@ -21,7 +21,7 @@ JobQueue::~JobQueue() { stop(); }
 void JobQueue::start(unsigned workers) {
     stopping_ = false;
     for (unsigned i = 0; i < workers; ++i) workers_.emplace_back([this] { worker_loop(); });
-    spdlog::info("job queue started with {} worker(s)", workers);
+    SPDLOG_INFO("job queue started with {} worker(s)", workers);
 }
 
 void JobQueue::stop() {
@@ -123,7 +123,7 @@ void JobQueue::recover_unfinished() {
         std::lock_guard lk(mu_);
         queue_.push_back(job.id);
         cancel_flags_[job.id] = std::make_shared<std::atomic<bool>>(false);
-        spdlog::info("re-queued interrupted job {} for video {}", job.id, job.video_id);
+        SPDLOG_INFO("re-queued interrupted job {} for video {}", job.id, job.video_id);
     }
     cv_.notify_all();
 }
@@ -146,7 +146,7 @@ void JobQueue::worker_loop() {
         try {
             run_job(id);
         } catch (const std::exception& e) {
-            spdlog::error("job {} crashed: {}", id, e.what());
+            SPDLOG_ERROR("job {} crashed: {}", id, e.what());
             if (auto job = db_.get_job(id)) {
                 auto v = db_.get_video(job->video_id);
                 fail_job(*job, v ? &*v : nullptr, e.what());
@@ -180,7 +180,7 @@ void JobQueue::fail_job(Job& job, Video* video, const std::string& error) {
         db_.update_video(*video);
         publish_video(*video);
     }
-    spdlog::error("job {} failed: {}", job.id, error);
+    SPDLOG_ERROR("job {} failed: {}", job.id, error);
 }
 
 void JobQueue::run_job(const std::string& job_id) {
@@ -218,7 +218,7 @@ void JobQueue::run_job(const std::string& job_id) {
     video.updated_at = util::now_ms();
     db_.update_video(video);
     publish_video(video);
-    spdlog::info("job {} started for video {} ({})", job.id, video.id, video.original_filename);
+    SPDLOG_INFO("job {} started for video {} ({})", job.id, video.id, video.original_filename);
 
     // ---- probe
     std::expected<ProbeResult, std::string> probe;
@@ -343,7 +343,7 @@ void JobQueue::run_job(const std::string& job_id) {
         int64_t end = video.options.trim_end_ms > 0 ? video.options.trim_end_ms : probe->duration_ms;
         int64_t pos = start + std::max<int64_t>(0, (end - start) / 10);
         auto th = generate_thumbnail(video.source_path, out_dir / "thumbnail.jpg", pos);
-        if (!th) spdlog::warn("thumbnail generation failed for {}: {}", video.id, th.error());
+        if (!th) SPDLOG_WARN("thumbnail generation failed for {}: {}", video.id, th.error());
     }
     video.has_thumbnail = std::filesystem::exists(out_dir / "thumbnail.jpg");
 
@@ -365,7 +365,7 @@ void JobQueue::run_job(const std::string& job_id) {
     job.finished_at = util::now_ms();
     db_.update_job(job);
     broker_.publish("job.updated", job.to_json());
-    spdlog::info("job {} done: video {} ready ({} renditions)", job.id, video.id, video.renditions.size());
+    SPDLOG_INFO("job {} done: video {} ready ({} renditions)", job.id, video.id, video.renditions.size());
 }
 
 } // namespace vsp

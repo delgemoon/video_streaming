@@ -100,6 +100,12 @@ Config Config::load(int argc, char** argv) {
         read_json(j, "live_renditions", cfg.live_renditions);
         read_json(j, "live_block_timeout_ms", cfg.live_block_timeout_ms);
         read_json(j, "live_decode_hw", cfg.live_decode_hw);
+        read_json(j, "live_reconnect_max", cfg.live_reconnect_max);
+        read_json(j, "live_reconnect_backoff_max_s", cfg.live_reconnect_backoff_max_s);
+        read_json(j, "live_rtmp_grace_s", cfg.live_rtmp_grace_s);
+        read_json(j, "live_stall_timeout_s", cfg.live_stall_timeout_s);
+        read_json(j, "live_connect_timeout_s", cfg.live_connect_timeout_s);
+        read_json(j, "live_rtsp_timeout_s", cfg.live_rtsp_timeout_s);
         read_json(j, "otlp_endpoint", cfg.otlp_endpoint);
         read_json(j, "otlp_endpoint_public", cfg.otlp_endpoint_public);
         read_json(j, "service_name", cfg.service_name);
