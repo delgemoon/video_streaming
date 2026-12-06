@@ -24,6 +24,7 @@ struct Rendition {
     std::string name;        // "1080p", "audio"
     std::string kind;        // "video" | "audio"
     int width = 0, height = 0;
+    double fps = 0;                        // 0 = use the source/master frame rate
     unsigned bitrate_kbps = 0;
     unsigned measured_bandwidth = 0;         // peak bits/s measured by the packager
     unsigned measured_avg_bandwidth = 0;
@@ -32,6 +33,13 @@ struct Rendition {
 
     nlohmann::json to_json() const;
     static Rendition from_json(const nlohmann::json& j);
+};
+
+struct OutputVariant {
+    unsigned height = 0;
+    unsigned fps = 0;
+    nlohmann::json to_json() const;
+    static OutputVariant from_json(const nlohmann::json& j);
 };
 
 enum class VideoStatus { Created, Uploading, Uploaded, Queued, Processing, Ready, Failed };
@@ -78,6 +86,7 @@ struct LiveStream {
     unsigned rtsp_latency_ms = 200;
     unsigned output_height = 0;              // 0 = automatic ladder
     unsigned output_fps = 0;                 // 0 = source frame rate
+    std::vector<OutputVariant> output_variants; // fixed simultaneous resolution/FPS outputs
     bool enabled = false;                    // RTSP: server should be pulling (persisted across restarts)
     LiveStatus status = LiveStatus::Idle;
     bool record = true;

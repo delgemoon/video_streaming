@@ -116,6 +116,7 @@ One video and one audio track are used; additional tracks are ignored with a log
 | `rtsp_latency_ms` | `200` | Integer 0..10000; GStreamer jitter-buffer target, not a complete latency budget. |
 | `output_height` | `0` | Automatic, or an even integer 144..2160; encoded width follows source aspect ratio. |
 | `output_fps` | `0` | Source rate, or integer 1..60; explicit values add `videorate`. |
+| `output_variants` | `[]` | Unique `{height, fps}` pairs: even height 144..2160, integer FPS 1..60. Nonempty overrides single-output settings and automatic tiers. |
 | `renditions` | empty | Uses server `live_renditions`; applicable to automatic ABR output. |
 | `record` | `true` | Keep session media and finalize a Video; false uses a sliding live window. |
 | `enabled` | `true` for POST | Start pulling immediately and resume on server restart. |
@@ -220,6 +221,11 @@ other supported audio -> decodebin3 -> audioconvert -> audioresample
 In automatic mode, passthrough avoids decoding/re-encoding the source rendition, **but
 additional ABR tiers still require decoding and encoding**. Setting either custom output
 height or FPS disables passthrough/ABR and creates one encoded H.264 video rendition.
+Alternatively, nonempty `output_variants` creates all configured fixed pairs concurrently,
+including multiple rates at one height. The Settings preset is 360p/10, 360p/15, 720p/15
+and 720p/30. Paths such as `v_360p_10fps` are unique; each master entry carries its own
+`FRAME-RATE`, also retained in rendition JSON for recordings. SQLite stores the pairs in
+the additively migrated `output_variants_json` column; existing rows default to `[]`.
 The decoder is shared across encoded tiers within a stream; each tier has its own encoder,
 muxer and packager. Audio has a separate rendition rather than being duplicated per video tier.
 
@@ -231,6 +237,17 @@ NVENC/NVDEC runtime. Hardware support needs compatible host devices/drivers and 
 
 For explicit FPS, `videorate` drops/duplicates frames to the requested output rate.
 The low-latency encoder GOP target is based on effective FPS times segment duration.
+Each fixed branch has its own rate caps and FPS-adjusted GOP. Explicit settings may upscale
+and duplicate frames; they do not add camera detail or motion. More pairs multiply encoding,
+packaging and storage work (four pairs across 32 sources means 128 video encoders).
+
+The live grid and full player select the already-running master levels using resolution
+and FPS controls. Compatible companion choices are retained, otherwise the lowest available
+companion is selected. Auto on either control resets both to unrestricted ABR, capped by
+tile size in grid mode. Manual switching uses Hls.js immediate level switching rather than
+restarting ingest; it can flush buffered video and briefly rebuffer. Aligned GOPs help but
+do not guarantee instantaneous switching, particularly across hardware encoders or unusual
+segment/FPS combinations. Changing the generated pair list still requires stopping the stream.
 Passthrough does not change the camera GOP: long camera keyframe intervals can delay
 independent segments and startup. Configure the camera GOP as well as VSP's output.
 
@@ -416,6 +433,27 @@ The Docker build runs the current CTest suites using Ubuntu 24.04's software plu
 The publishing workflow also starts the final non-root/read-only image and checks health,
 system stats and database creation before publishing. A healthy API does not certify that
 all cameras are connected: stream states and advancing playlists must be checked separately.
+
+### Fixed-pair validation performed on 2026-12-05
+
+Native GStreamer 1.28.2 validation passed all 18 CTest entries and eight desktop tests,
+plus TypeScript and desktop production builds. CPU media tests encode all four preset
+pairs, decode two independently started segments per pair, check dimensions and actual
+PTS cadence, and compare cross-variant starts within 34 ms at a 1-second segment cadence.
+Storage tests cover the new column migration/reopen and retained rendition FPS; API tests
+reject malformed and duplicate pairs without mutation and verify clearing the list.
+
+An isolated video-only VLC UDP RTSP pull produced measured rates of approximately
+9.986, 14.979, 14.979 and 29.957 FPS. Browser grid switches observed approximately
+0.40 seconds to 360p/10 and 1.73 seconds to 720p/30 (including two selector actions);
+the full player requested 720p/15 and reset both selectors on Auto. Video dimensions
+changed, while recording ID, session count, reconnect count and pipeline generation
+remained unchanged during switching. Active pair reconfiguration returned HTTP 409.
+These are local observations, not switching-time guarantees: transient stalls and
+playlist retries occurred. The initial AAC fixture hit a browser audio decoder error,
+so browser switching was isolated to video; automated CPU tests still cover separate AAC.
+TCP negotiation with this VLC fixture failed; Windows, hardware-encoder alignment and
+32-camera capacity were not revalidated for this feature.
 
 ### Container validation performed on 2026-12-05
 

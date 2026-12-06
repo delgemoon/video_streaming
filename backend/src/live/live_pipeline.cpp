@@ -789,7 +789,7 @@ void LivePipeline::build_video_branches(int width, int height, int fps_n, int fp
     double fps = cfg_.output_fps ? cfg_.output_fps : fps_d > 0 && fps_n > 0 ? static_cast<double>(fps_n) / fps_d : 30.0;
     if (fps > 60) fps = 60;
     const int gop = std::max(1, static_cast<int>(std::lround(fps * cfg_.segment_ms / 1000.0)));
-    const bool custom_output = cfg_.output_height || cfg_.output_fps;
+    const bool custom_output = cfg_.output_height || cfg_.output_fps || !cfg_.output_variants.empty();
     const bool can_passthrough = !custom_output && cfg_.passthrough && (video_is_h264_.load() || video_is_h265_.load());
 
     if (can_passthrough) {
@@ -814,12 +814,26 @@ void LivePipeline::build_video_branches(int width, int height, int fps_n, int fp
     TranscodeOptions opts;
     opts.renditions = cfg_.renditions;
     std::vector<Rendition> tiers;
-    if (custom_output) {
+    if (!cfg_.output_variants.empty()) {
+        for (const auto& variant : cfg_.output_variants) {
+            Rendition r;
+            r.height = static_cast<int>(variant.height);
+            r.width = std::max(2, static_cast<int>(std::lround(static_cast<double>(width) * r.height / height / 2.0)) * 2);
+            r.fps = variant.fps;
+            r.name = std::format("{}p_{}fps", variant.height, variant.fps);
+            r.path = "v_" + r.name;
+            r.kind = "video";
+            r.bitrate_kbps = static_cast<unsigned>(std::clamp(
+                (r.height * r.height * 0.0035 + 300.0) * r.fps / 30.0, 300.0, 8000.0));
+            tiers.push_back(r);
+        }
+    } else if (custom_output) {
         Rendition r;
         r.height = cfg_.output_height ? static_cast<int>(cfg_.output_height) : height;
         r.width = std::max(2, static_cast<int>(std::lround(static_cast<double>(width) * r.height / height / 2.0)) * 2);
         r.name = std::format("{}p", r.height);
         r.kind = "video";
+        r.fps = cfg_.output_fps;
         r.bitrate_kbps = static_cast<unsigned>(std::clamp(r.height * r.height * 0.0035 + 300.0, 300.0, 8000.0));
         r.path = "v_" + r.name;
         tiers.push_back(r);
@@ -907,9 +921,12 @@ void LivePipeline::build_video_branches(int width, int height, int fps_n, int fp
         describe(std::format("tee[video] → queue → decodebin3 → videoconvert({}) → tee[raw]", cfg_.encoder.raw_format));
 
         for (const auto& r : tiers) {
+            const auto fixed_fps = static_cast<unsigned>(r.fps);
+            const int rendition_gop = fixed_fps ? std::max(1, static_cast<int>(
+                std::lround(r.fps * cfg_.segment_ms / 1000.0))) : gop;
             GstElement* eq = gst::make("queue", "q_" + r.name);
             GstElement* scale = gst::make("videoscale", "scale_" + r.name);
-            GstElement* rate = cfg_.output_fps ? gst::make("videorate", "rate_" + r.name) : nullptr;
+            GstElement* rate = fixed_fps ? gst::make("videorate", "rate_" + r.name) : nullptr;
             GstElement* scaps = gst::make("capsfilter", "scaps_" + r.name);
             GstElement* enc = gst::make(cfg_.encoder.element.c_str(), "enc_" + r.name);
             GstElement* ecaps = gst::make("capsfilter", "ecaps_" + r.name);
@@ -918,9 +935,9 @@ void LivePipeline::build_video_branches(int width, int height, int fps_n, int fp
             g_object_set(eq, "max-size-buffers", 0u, "max-size-bytes", 0u, "max-size-time", guint64{1} * GST_SECOND, nullptr);
             g_object_set(scale, "method", 1, "add-borders", FALSE, "n-threads", 2u, nullptr);
             std::string caps = std::format("video/x-raw,width={},height={},pixel-aspect-ratio=1/1", r.width, r.height);
-            if (cfg_.output_fps) caps += std::format(",framerate={}/1", cfg_.output_fps);
+            if (fixed_fps) caps += std::format(",framerate={}/1", fixed_fps);
             gst::set_caps(scaps, caps);
-            configure_video_encoder(enc, cfg_.encoder, r.bitrate_kbps, gop, /*low_latency=*/true);
+            configure_video_encoder(enc, cfg_.encoder, r.bitrate_kbps, rendition_gop, /*low_latency=*/true);
             gst::set_caps(ecaps, cfg_.encoder.hardware || cfg_.encoder.element == "x264enc" ? "video/x-h264,profile=high"
                                                                                            : "video/x-h264");
             gst::set_caps(pcaps, "video/x-h264,stream-format=avc,alignment=au");
@@ -933,8 +950,8 @@ void LivePipeline::build_video_branches(int width, int height, int fps_n, int fp
             if (rate) gst_element_sync_state_with_parent(rate);
             add_mux_branch(r.name, r, pcaps, "video_%u", false);
             describe(std::format("tee[raw] → videoscale({}x{}){} → {}({} kbps, gop {}) → h264parse → mp4mux → packager {}",
-                                 r.width, r.height, cfg_.output_fps ? std::format(" → videorate({} fps)", cfg_.output_fps) : "",
-                                 cfg_.encoder.element, r.bitrate_kbps, gop, r.path));
+                                 r.width, r.height, fixed_fps ? std::format(" → videorate({} fps)", fixed_fps) : "",
+                                 cfg_.encoder.element, r.bitrate_kbps, rendition_gop, r.path));
         }
         event("info", std::format("{} ABR tier(s) encoded with {}", tiers.size(), cfg_.encoder.element));
     }

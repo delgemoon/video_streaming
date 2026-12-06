@@ -59,6 +59,7 @@ public:
         unsigned rtsp_latency_ms = 200;
         unsigned output_height = 0;
         unsigned output_fps = 0;
+        std::vector<OutputVariant> output_variants;
         bool record = true;
         bool enabled = true;          // RTSP: start pulling immediately
         std::vector<std::string> renditions;

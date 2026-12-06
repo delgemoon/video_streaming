@@ -1,4 +1,4 @@
-import type { Job, LiveEvent, LiveStream, SystemInfo, SystemSample, TranscodeOptions, Video } from './types'
+import type { Job, LiveEvent, LiveStream, OutputVariant, SystemInfo, SystemSample, TranscodeOptions, Video } from './types'
 
 export class ApiError extends Error {
   constructor(
@@ -83,13 +83,14 @@ export class VspClient {
     rtsp_latency_ms?: number
     output_height?: number
     output_fps?: number
+    output_variants?: OutputVariant[]
     enabled?: boolean
   }): Promise<LiveStream> {
     return this.json('/api/live', { method: 'POST', body: JSON.stringify(data) })
   }
   updateLive(
     id: string,
-    data: { name?: string; record?: boolean; renditions?: string[]; source_url?: string; rtsp_transport?: string; rtsp_latency_ms?: number; output_height?: number; output_fps?: number }
+    data: { name?: string; record?: boolean; renditions?: string[]; source_url?: string; rtsp_transport?: string; rtsp_latency_ms?: number; output_height?: number; output_fps?: number; output_variants?: OutputVariant[] }
   ): Promise<LiveStream> {
     return this.json(`/api/live/${id}`, { method: 'PATCH', body: JSON.stringify(data) })
   }

@@ -52,7 +52,7 @@ High-performance, low-latency video platform for Ubuntu:
 
 ## Requirements
 
-Ubuntu 24.04+ (developed on 26.04). GStreamer ≥ 1.20, GCC ≥ 13 or Clang ≥ 17 (C++23 `std::expected`), CMake ≥ 3.22, Boost ≥ 1.78, Node.js ≥ 20.
+Ubuntu 24.04+ (developed on 26.04). GStreamer ≥ 1.20, GCC ≥ 13 or Clang ≥ 17 (C++23 `std::expected`), CMake ≥ 3.22, Boost ≥ 1.78. The desktop supports Node.js 22 and 26; `desktop/.nvmrc` selects 26.
 
 ```bash
 ./scripts/setup-ubuntu.sh        # apt packages + Node LTS via nvm
@@ -68,7 +68,9 @@ For NVENC install the NVIDIA driver; `nvh264enc` ships in `gstreamer1.0-plugins-
 backend/build/vsp-server --data-dir ./data           # http://0.0.0.0:8080
 
 # desktop (in another terminal)
-cd desktop && npm install && npm run dev             # Electron, connects to http://127.0.0.1:8080
+cd desktop
+nvm install && nvm use                              # Node 26; skip if already using a supported Node without nvm
+npm ci && npm run dev                               # Electron, connects to http://127.0.0.1:8080
 
 # or both at once
 ./scripts/dev.sh
@@ -79,19 +81,33 @@ cd desktop && npm install && npm run dev             # Electron, connects to htt
 
 If `npm: command not found` after setup, Node was installed via nvm which only loads in new shells: open a new terminal or `source ~/.nvm/nvm.sh`.
 
-If `npm install` leaves `desktop/node_modules/electron/dist` empty (npm ≥ 11 install-script gating), run
-`npm install-scripts approve electron esbuild` then `npm rebuild electron`, or extract the zip from `~/.cache/electron` into `dist/`.
+If startup reports **`Electron uninstall`**, the Electron binary or its `path.txt` marker
+is missing. From `desktop/`, install the updated locked dependencies and verify the runtime:
+
+```bash
+npm ci
+node -e "console.log(require('electron'))"            # must print the installed executable path
+npm run dev
+```
+
+If a newer npm blocks lifecycle scripts, approve the required scripts using that npm
+version's install-script policy before rebuilding (`npm rebuild electron --foreground-scripts`).
+The original Node 26 failure was ZIP extraction, not checksum validation: `extract-zip`
+used `yauzl@2.10.0`, whose legacy stream handling left extraction unfinished. A scoped
+npm override selects `yauzl@3.4.0` for `extract-zip`; checksum, entry-size and path
+validation remain enabled. The lockfile carries this fix to Linux and Windows.
+Do not manually create `path.txt` or disable checksum verification.
 
 Package the desktop app: `cd desktop && npm run package` (AppImage + deb on Linux,
 NSIS `.exe` installer on Windows, written to `desktop/release/`).
 
 The [desktop workflow](.github/workflows/desktop.yml) installs locked dependencies
-with Node.js 22 and runs tests/typechecking on Ubuntu 24.04 and Windows Server 2022.
+with Node.js 22 and 26 and runs tests/typechecking on Ubuntu 24.04 and Windows Server 2022.
 It builds Linux x64 AppImage/Debian packages and a Windows x64 NSIS `.exe` installer
 on their respective runners.
 It runs on desktop-related PRs/main pushes, `v*` tags and manual dispatch. Download the
 packages from **Actions → Desktop app packages → Artifacts** (separate Linux/Windows
-artifacts, retained for 14 days).
+artifacts per Node version, retained for 14 days).
 Packages are build artifacts, not automatically published GitHub Releases; no signing or
 release credentials are required. Windows packages are unsigned and may trigger
 SmartScreen warnings until code signing is configured.
@@ -169,7 +185,7 @@ configuration and a measured-capacity plan toward 32 streams.
 | PATCH / DELETE | `/api/videos/{id}` | edit title/description · delete video + files |
 | POST | `/api/videos/{id}/transcode` | re-transcode (optionally with new `options`) |
 | GET | `/api/jobs` · `/api/jobs/{id}` · POST `/api/jobs/{id}/cancel` | job tracking |
-| GET / POST | `/api/live` | list streams · create `{name, record, renditions?, source_type?: "rtmp"\|"rtsp", source_url?, rtsp_transport?, rtsp_latency_ms?, output_height?, output_fps?, enabled?}` → stream with `stream_key`, `ingest_url` (RTMP) or a pull that starts immediately (RTSP) |
+| GET / POST | `/api/live` | list streams · create `{name, record, renditions?, source_type?: "rtmp"\|"rtsp", source_url?, rtsp_transport?, rtsp_latency_ms?, output_height?, output_fps?, output_variants?: [{height, fps}], enabled?}` → stream with `stream_key`, `ingest_url` (RTMP) or a pull that starts immediately (RTSP) |
 | GET / PATCH / DELETE | `/api/live/{id}` | detail (incl. live `stats`: state, fps, resolution, bitrate, per-stage `latency`, reconnects, `system`) · edit (source and output fields only while stopped) · delete (when idle) |
 | POST | `/api/live/{id}/key` | rotate the stream key |
 | POST | `/api/live/{id}/start` | RTSP: (re)enable and start pulling |
@@ -256,6 +272,37 @@ at startup even when video is flowing. Check the measured **input fps** in strea
 ### Output settings
 
 In **Settings → Stream configuration**, stop a stream before editing its source or output settings, save the changes, and start it again (for RTMP, reconnect the publisher). These settings affect VSP's output, not the camera itself. The API accepts `output_height` as 0 (automatic) or an even height from 144 to 2160, and `output_fps` as 0 (source rate) or an integer from 1 to 60. With both set to 0, the existing passthrough/ABR behavior is unchanged. Setting either produces a single transcoded H.264 rendition instead of passthrough/ABR; the width follows the source aspect ratio. Transcoding can increase CPU or GPU use.
+
+Expand **Configure stream** to edit its display **Name** at any time, including while
+running, then choose **Save name**. Renaming does not restart playback. To replace the
+RTSP URL, stop the stream, enter the new URL in **Replace RTSP URL**, **Save settings**,
+then start it again. Leaving the URL blank preserves the current URL and credentials.
+
+For pre-running resolution/FPS combinations, expand **Fixed resolution / FPS combinations**
+and add pairs or use the **360p/10, 360p/15, 720p/15, 720p/30** preset.
+POST/PATCH accepts `output_variants`, for example:
+
+```json
+{"output_variants":[{"height":360,"fps":10},{"height":360,"fps":15},{"height":720,"fps":15},{"height":720,"fps":30}]}
+```
+
+Each pair must be unique, with an even height 144..2160 and integer FPS 1..60.
+Nonempty combinations override the legacy single-output settings and automatic tiers;
+`[]` restores them. Existing streams default to `[]` and are unchanged. Width follows the
+source aspect ratio; explicit settings can upscale or duplicate frames but cannot create
+new source detail/motion. Each pair adds an encoder, muxer and packager (audio remains shared).
+
+The live grid and full player have separate resolution and FPS selectors. Manual choices
+switch to an already-running HLS variant without restarting ingest. A compatible choice
+in the other selector is retained; otherwise its lowest available value is selected.
+**Auto on either selector resets both to unrestricted adaptive playback** (grid Auto still
+caps by tile size). Manual switching flushes buffered video and may briefly rebuffer;
+keyframes, segment cadence and network conditions determine visible switching time.
+VOD retains its existing quality selector.
+
+Recoverable player error messages clear automatically once video fragments buffer
+successfully again. Audio-only progress does not hide a video failure; unrecoverable
+errors remain visible.
 
 A test camera is included: `scripts/rtsp-test-camera.py --port 8554 --path /cam --width 1280 --height 720 --fps 30 [--flip-after 20]` (the flag switches to 1080p25 after 20 s to exercise the format-change path).
 

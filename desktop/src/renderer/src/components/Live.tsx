@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { VspClient } from '../lib/api'
-import type { LiveEvent, LiveSourceType, LiveStats, LiveStream, Playable, SystemInfo, SystemSample } from '../lib/types'
+import type { LiveEvent, LiveSourceType, LiveStats, LiveStream, OutputVariant, Playable, SystemInfo, SystemSample } from '../lib/types'
 import { fmtBitrate, fmtMs, fmtRelative } from '../lib/format'
 import LiveMetrics from './LiveMetrics'
 
@@ -44,6 +44,7 @@ export default function Live({ client, system, streams, stats, events, systemSta
   const [record, setRecord] = useState(true)
   const [outputHeight, setOutputHeight] = useState(0)
   const [outputFps, setOutputFps] = useState(0)
+  const [variants, setVariants] = useState<OutputVariant[]>([])
   const [busy, setBusy] = useState('')
   const [revealed, setRevealed] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -89,6 +90,7 @@ export default function Live({ client, system, streams, stats, events, systemSta
         rtsp_latency_ms: sourceType === 'rtsp' ? latency : undefined,
         output_height: outputHeight,
         output_fps: outputFps,
+        output_variants: variants,
         enabled: true
       })
       setName('')
@@ -163,7 +165,8 @@ export default function Live({ client, system, streams, stats, events, systemSta
             </label>
           </div>
         )}
-        <OutputSettings height={outputHeight} fps={outputFps} onHeight={setOutputHeight} onFps={setOutputFps} />
+        <VariantSettings variants={variants} onChange={setVariants} />
+        {!variants.length && <OutputSettings height={outputHeight} fps={outputFps} onHeight={setOutputHeight} onFps={setOutputFps} />}
         <div className="row gap">
           <button className="btn primary" onClick={create} disabled={busy === 'create' || !enabled || (sourceType === 'rtsp' && !/^rtsps?:\/\//.test(url.trim()))}>
             {sourceType === 'rtsp' ? 'Add camera & start pulling' : 'Create stream key'}
@@ -234,7 +237,7 @@ export default function Live({ client, system, streams, stats, events, systemSta
                   </div>
                 </div>
               )}
-              <StreamSettings key={`${s.id}:${s.output_height}:${s.output_fps}:${s.rtsp_transport}:${s.rtsp_latency_ms}:${s.record}:${s.name}`}
+              <StreamSettings key={`${s.id}:${s.output_height}:${s.output_fps}:${JSON.stringify(s.output_variants)}:${s.rtsp_transport}:${s.rtsp_latency_ms}:${s.record}:${s.name}`}
                 stream={s} client={client} active={active} onRefresh={onRefresh} />
 
               {active && (
@@ -292,11 +295,12 @@ export default function Live({ client, system, streams, stats, events, systemSta
   )
 }
 
-function OutputSettings({ height, fps, onHeight, onFps }: {
+function OutputSettings({ height, fps, onHeight, onFps, variant = false }: {
   height: number
   fps: number
   onHeight: (height: number) => void
   onFps: (fps: number) => void
+  variant?: boolean
 }) {
   const heights = [240, 360, 480, 720, 1080, 1440, 2160]
   const frameRates = [10, 15, 20, 24, 25, 30, 50, 60]
@@ -305,7 +309,7 @@ function OutputSettings({ height, fps, onHeight, onFps }: {
       <label className="field inline">
         <span>Output resolution</span>
         <select className="select" value={height} onChange={(e) => onHeight(Number(e.target.value))}>
-          <option value={0}>Automatic</option>
+          {!variant && <option value={0}>Automatic</option>}
           {height !== 0 && !heights.includes(height) && <option value={height}>{height}p</option>}
           {heights.map((h) => <option key={h} value={h}>{h}p</option>)}
         </select>
@@ -313,17 +317,44 @@ function OutputSettings({ height, fps, onHeight, onFps }: {
       <label className="field inline">
         <span>Output FPS</span>
         <select className="select" value={fps} onChange={(e) => onFps(Number(e.target.value))}>
-          <option value={0}>Source FPS</option>
+          {!variant && <option value={0}>Source FPS</option>}
           {fps !== 0 && !frameRates.includes(fps) && <option value={fps}>{fps} fps</option>}
           {frameRates.map((f) => <option key={f} value={f}>{f} fps</option>)}
         </select>
       </label>
-      <span className="muted small">A custom output is transcoded to one H.264 rendition; width follows the source aspect ratio.</span>
+      {!variant && <span className="muted small">A custom output is transcoded to one H.264 rendition; width follows the source aspect ratio.</span>}
     </div>
   )
 }
 
-function StreamSettings({ stream, client, active, onRefresh }: {
+export function VariantSettings({ variants, onChange }: {
+  variants: OutputVariant[]
+  onChange: (variants: OutputVariant[]) => void
+}) {
+  const [height, setHeight] = useState(360)
+  const [fps, setFps] = useState(15)
+  const duplicate = variants.some((v) => v.height === height && v.fps === fps)
+  return (
+    <details className="stream-settings">
+      <summary>Fixed resolution / FPS combinations ({variants.length})</summary>
+      <p className="muted small">Each pair runs its own H.264 encoder for viewer switching without restarting the source. Nonempty combinations override the single-output settings; removing all restores them. More pairs use more CPU/GPU and bandwidth.</p>
+      <div className="row gap wrap">
+        <button className="btn small" onClick={() => onChange([
+          { height: 360, fps: 10 }, { height: 360, fps: 15 },
+          { height: 720, fps: 15 }, { height: 720, fps: 30 }
+        ])}>Use 360p/10, 360p/15, 720p/15, 720p/30 preset</button>
+        {variants.map((v, i) => <span key={`${v.height}:${v.fps}`} className="row gap">
+          {v.height}p / {v.fps} FPS
+          <button className="btn small" aria-label={`Remove ${v.height}p ${v.fps} FPS`} onClick={() => onChange(variants.filter((_, index) => index !== i))}>Remove</button>
+        </span>)}
+      </div>
+      <OutputSettings height={height} fps={fps} onHeight={setHeight} onFps={setFps} variant />
+      <button className="btn small" disabled={duplicate} onClick={() => onChange([...variants, { height, fps }])}>Add combination</button>
+    </details>
+  )
+}
+
+export function StreamSettings({ stream, client, active, onRefresh }: {
   stream: LiveStream
   client: VspClient
   active: boolean
@@ -336,6 +367,7 @@ function StreamSettings({ stream, client, active, onRefresh }: {
   const [latency, setLatency] = useState(stream.rtsp_latency_ms)
   const [height, setHeight] = useState(stream.output_height ?? 0)
   const [fps, setFps] = useState(stream.output_fps ?? 0)
+  const [variants, setVariants] = useState(stream.output_variants ?? [])
   const [saving, setSaving] = useState(false)
 
   const save = async () => {
@@ -343,18 +375,18 @@ function StreamSettings({ stream, client, active, onRefresh }: {
       alert('Enter a stream name.')
       return
     }
-    if (url && !/^rtsps?:\/\//.test(url.trim())) {
+    if (!active && url && !/^rtsps?:\/\//.test(url.trim())) {
       alert('The source URL must start with rtsp:// or rtsps://.')
       return
     }
-    if (!Number.isInteger(latency) || latency < 0 || latency > 10000) {
+    if (!active && (!Number.isInteger(latency) || latency < 0 || latency > 10000)) {
       alert('Jitter buffer must be between 0 and 10000 ms.')
       return
     }
     setSaving(true)
     try {
-      await client.updateLive(stream.id, {
-        name: name.trim(), record, output_height: height, output_fps: fps,
+      await client.updateLive(stream.id, active ? { name: name.trim() } : {
+        name: name.trim(), record, output_height: height, output_fps: fps, output_variants: variants,
         ...(stream.source_type === 'rtsp' ? {
           ...(url.trim() ? { source_url: url.trim() } : {}),
           rtsp_transport: transport, rtsp_latency_ms: latency
@@ -372,12 +404,13 @@ function StreamSettings({ stream, client, active, onRefresh }: {
   return (
     <details className="stream-settings">
       <summary>Configure stream</summary>
-      {active ? <p className="muted small">Stop the stream before changing its configuration.</p> : (
+      {active && <p className="muted small">You can rename the stream while running. Stop it before changing the RTSP URL or other settings.</p>}
         <div>
           <div className="row gap wrap">
             <label className="field inline"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label className="field inline"><input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} /><span>Record to library</span></label>
           </div>
+          <fieldset disabled={active || saving} className="stream-settings-fields">
+          <label className="field inline"><input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} /><span>Record to library</span></label>
           {stream.source_type === 'rtsp' && <div className="row gap wrap">
             <label className="field"><span>Replace RTSP URL (leave blank to keep current)</span>
               <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="rtsp://camera/stream" />
@@ -396,10 +429,11 @@ function StreamSettings({ stream, client, active, onRefresh }: {
               <input type="number" min={0} max={10000} value={latency} onChange={(e) => setLatency(Number(e.target.value))} />
             </label>
           </div>}
-          <OutputSettings height={height} fps={fps} onHeight={setHeight} onFps={setFps} />
-          <button className="btn small primary" disabled={saving} onClick={save}>Save settings</button>
+          <VariantSettings variants={variants} onChange={setVariants} />
+          {!variants.length && <OutputSettings height={height} fps={fps} onHeight={setHeight} onFps={setFps} />}
+          </fieldset>
+          <button className="btn small primary" disabled={saving} onClick={save}>{active ? 'Save name' : 'Save settings'}</button>
         </div>
-      )}
     </details>
   )
 }

@@ -58,6 +58,7 @@ struct LivePipelineConfig {
     bool passthrough = true;
     unsigned output_height = 0;
     unsigned output_fps = 0;
+    std::vector<OutputVariant> output_variants;
     std::vector<std::string> renditions;   // encoded tiers, e.g. {"720p","480p"}; filtered to < source height
     unsigned audio_bitrate_kbps = 128;
     EncoderInfo encoder;

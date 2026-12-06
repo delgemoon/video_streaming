@@ -55,13 +55,24 @@ void generate_file(const std::filesystem::path& path, bool flv) {
     BOOST_REQUIRE_MESSAGE(success, "software fixture encoding failed");
 }
 
-double decoded_fps(const std::filesystem::path& path) {
+double decoded_fps(const std::filesystem::path& path, double* first_pts = nullptr) {
     const auto desc = "filesrc location=\"" + path.string() +
-        "\" ! qtdemux ! h264parse ! avdec_h264 ! fakesink name=frames sync=false signal-handoffs=true";
+        "\" ! qtdemux ! h264parse name=encoded ! avdec_h264 ! fakesink name=frames sync=false signal-handoffs=true";
     GError* error = nullptr;
     auto* pipeline = gst_parse_launch(desc.c_str(), &error);
     BOOST_REQUIRE_MESSAGE(!error && pipeline, (error ? error->message : "cannot create decode pipeline"));
     std::vector<GstClockTime> timestamps;
+    std::vector<bool> keyframes;
+    auto* parser = gst_bin_get_by_name(GST_BIN(pipeline), "encoded");
+    auto* encoded = gst_element_get_static_pad(parser, "src");
+    gst_pad_add_probe(encoded, GST_PAD_PROBE_TYPE_BUFFER,
+        +[](GstPad*, GstPadProbeInfo* info, gpointer data) -> GstPadProbeReturn {
+            auto* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
+            static_cast<std::vector<bool>*>(data)->push_back(!GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT));
+            return GST_PAD_PROBE_OK;
+        }, &keyframes, nullptr);
+    gst_object_unref(encoded);
+    gst_object_unref(parser);
     auto* sink = gst_bin_get_by_name(GST_BIN(pipeline), "frames");
     g_signal_connect(sink, "handoff",
         G_CALLBACK(+[](GstElement*, GstBuffer* buffer, GstPad*, gpointer data) {
@@ -78,11 +89,14 @@ double decoded_fps(const std::filesystem::path& path) {
     gst_element_set_state(pipeline, GST_STATE_NULL);
     gst_object_unref(pipeline);
     BOOST_REQUIRE_MESSAGE(success, "generated fragment could not be decoded");
+    BOOST_REQUIRE(!keyframes.empty());
+    BOOST_CHECK_MESSAGE(keyframes.front(), "fragment must begin with an independent video frame");
     BOOST_REQUIRE_GT(timestamps.size(), 1);
     for (size_t i = 0; i < timestamps.size(); ++i) {
         BOOST_REQUIRE(timestamps[i] != GST_CLOCK_TIME_NONE);
         if (i) BOOST_REQUIRE_GT(timestamps[i], timestamps[i - 1]);
     }
+    if (first_pts) *first_pts = static_cast<double>(timestamps.front()) / GST_SECOND;
     return static_cast<double>(timestamps.size() - 1) * GST_SECOND / (timestamps.back() - timestamps.front());
 }
 
@@ -139,9 +153,10 @@ BOOST_AUTO_TEST_CASE(live_cpu_passthrough_and_custom_output) {
     generate_file(source, true);
     const auto bytes = read(source);
     BOOST_REQUIRE_GT(bytes.size(), 13);
-    for (bool custom : {false, true}) {
+    for (int mode : {0, 1, 2}) {
+        const bool custom = mode == 1;
         LivePipelineConfig cfg;
-        cfg.name = custom ? "cpu-custom" : "cpu-passthrough";
+        cfg.name = mode == 2 ? "cpu-variants" : custom ? "cpu-custom" : "cpu-passthrough";
         const auto dir = temp.path / cfg.name;
         cfg.output = std::make_shared<LiveOutput>(dir, 1000, 500, 0, cfg.name, nullptr);
         cfg.encoder = x264();
@@ -149,6 +164,11 @@ BOOST_AUTO_TEST_CASE(live_cpu_passthrough_and_custom_output) {
         cfg.segment_ms = 1000;
         cfg.output_height = custom ? 144 : 0;
         cfg.output_fps = custom ? 15 : 0;
+        if (mode == 2) {
+            cfg.output_height = 144;
+            cfg.output_fps = 24;
+            cfg.output_variants = {{360, 10}, {360, 15}, {720, 15}, {720, 30}};
+        }
         cfg.connect_timeout_s = 5;
         cfg.stall_timeout_s = 5;
         std::atomic<unsigned> located_events{0};
@@ -187,6 +207,37 @@ BOOST_AUTO_TEST_CASE(live_cpu_passthrough_and_custom_output) {
         BOOST_CHECK_EQUAL(cfg.output->attach_generation(), 1);
         const auto master = read(dir / "master.m3u8");
         BOOST_CHECK(master.find("#EXT-X-MEDIA:TYPE=AUDIO") != std::string::npos);
+        if (mode == 2) {
+            BOOST_CHECK_EQUAL(cfg.output->all().size(), 5);
+            std::vector<double> starts;
+            for (const auto& variant : cfg.output_variants) {
+                const auto name = std::to_string(variant.height) + "p_" + std::to_string(variant.fps) + "fps";
+                BOOST_CHECK(master.find("v_" + name + "/index.m3u8") != std::string::npos);
+                BOOST_CHECK(master.find("FRAME-RATE=" + std::to_string(variant.fps) + ".000") != std::string::npos);
+                const auto rendition_dir = dir / ("v_" + name);
+                const auto playlist = read(rendition_dir / "index.m3u8");
+                BOOST_CHECK(playlist.find("#EXT-X-INDEPENDENT-SEGMENTS") != std::string::npos);
+                for (unsigned segment : {1, 2}) {
+                    const auto fragment = temp.path / (name + "_" + std::to_string(segment) + ".mp4");
+                    {
+                        std::ofstream file(fragment, std::ios::binary);
+                        file << read(rendition_dir / "init.mp4")
+                             << read(rendition_dir / (segment == 1 ? "seg_000001.m4s" : "seg_000002.m4s"));
+                    }
+                    const auto actual = probe_file(fragment);
+                    BOOST_REQUIRE_MESSAGE(actual, (actual ? "" : actual.error()));
+                    BOOST_CHECK_EQUAL(actual->height, variant.height);
+                    BOOST_CHECK_EQUAL(actual->width, variant.height * 4 / 3);
+                    double start = 0;
+                    BOOST_CHECK_CLOSE(decoded_fps(fragment, &start), static_cast<double>(variant.fps), 0.2);
+                    starts.push_back(start);
+                }
+            }
+            for (size_t i = 2; i < starts.size(); ++i)
+                BOOST_CHECK_SMALL(starts[i] - starts[i % 2], 0.034);
+            BOOST_CHECK_CLOSE(starts[1] - starts[0], 1.0, 3.4);
+            continue;
+        }
         BOOST_CHECK(master.find(custom ? "RESOLUTION=192x144" : "RESOLUTION=320x240") != std::string::npos);
         if (custom) BOOST_CHECK(master.find("FRAME-RATE=15.000") != std::string::npos);
         const auto rendition_dir = dir / (custom ? "v_144p" : "v_source");

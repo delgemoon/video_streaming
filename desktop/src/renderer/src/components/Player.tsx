@@ -4,6 +4,7 @@ import type { VspClient } from '../lib/api'
 import type { JobProgressEvent, Playable } from '../lib/types'
 import { fmtBitrate, fmtDuration } from '../lib/format'
 import { PlayerQoe } from '../lib/qoe'
+import { selectLiveLevel } from '../lib/live-quality'
 
 interface Props {
   client: VspClient
@@ -49,6 +50,8 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
     const el = videoRef.current
     if (!el) return
     setError('')
+    setManualLevel(-1)
+    setStats((s) => ({ ...s, level: -1, levels: [] }))
 
     if (!Hls.isSupported()) {
       el.src = src
@@ -57,6 +60,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
     }
 
     let retry: ReturnType<typeof setTimeout> | undefined
+    let recovering = false
     const hls = new Hls({
       debug: localStorage.getItem('vsp.hlsDebug') === '1',
       lowLatencyMode: true,
@@ -75,22 +79,31 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
     hls.attachMedia(el)
     hls.on(Hls.Events.MEDIA_ATTACHED, () => hls.loadSource(src))
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      setStats((s) => ({ ...s, levels: hls.levels }))
       el.play().catch(() => {})
     })
-    if (!embedded) {
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => setStats((s) => ({ ...s, level: d.level })))
-      hls.on(Hls.Events.LEVEL_LOADED, (_, d) =>
-        setStats((s) => ({ ...s, live: d.details.live }))
-      )
-    }
+    hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => setStats((s) => ({ ...s, level: d.level })))
+    hls.on(Hls.Events.LEVEL_LOADED, (_, d) =>
+      setStats((s) => ({ ...s, live: d.details.live }))
+    )
+    hls.on(Hls.Events.FRAG_BUFFERED, (_, data) => {
+      if (!recovering || data.frag.type !== 'main') return
+      recovering = false
+      clearTimeout(retry)
+      setError('')
+    })
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal) return
+      clearTimeout(retry)
+      recovering = false
       switch (data.type) {
         case Hls.ErrorTypes.NETWORK_ERROR:
+          recovering = true
           setError(`Network error: ${data.details} — retrying…`)
           retry = setTimeout(() => hls.startLoad(), 1000)
           break
         case Hls.ErrorTypes.MEDIA_ERROR:
+          recovering = true
           setError(`Media error: ${data.details} — recovering…`)
           hls.recoverMediaError()
           break
@@ -158,6 +171,23 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
   }, [onClose, embedded])
 
   const current = stats.levels[stats.level]
+  const selected = stats.levels[manualLevel]
+  const liveQuality = <div className="row gap wrap live-quality" title="Auto on either selector resets both to adaptive playback. Manual choices switch immediately and may briefly rebuffer.">
+    <select aria-label={`${video.title} resolution`} className="select" disabled={!stats.levels.length}
+      value={selected?.height ?? -1}
+      onChange={(e) => changeLevel(selectLiveLevel(stats.levels, manualLevel, 'height', Number(e.target.value)))}>
+      <option value={-1}>Auto resolution</option>
+      {Array.from(new Set(stats.levels.map((l) => l.height))).sort((a, b) => a - b)
+        .map((height) => <option key={height} value={height}>{height}p</option>)}
+    </select>
+    <select aria-label={`${video.title} FPS`} className="select" disabled={!stats.levels.length}
+      value={selected?.frameRate ?? -1}
+      onChange={(e) => changeLevel(selectLiveLevel(stats.levels, manualLevel, 'frameRate', Number(e.target.value)))}>
+      <option value={-1}>Auto FPS</option>
+      {Array.from(new Set(stats.levels.map((l) => l.frameRate))).sort((a, b) => a - b)
+        .map((fps) => <option key={fps} value={fps}>{fps ? `${fps} FPS` : 'Source FPS'}</option>)}
+    </select>
+  </div>
   return (
     <div className={embedded ? 'grid-player-container' : 'modal-backdrop'} onClick={embedded ? undefined : onClose}>
       <div className={`player${embedded ? ' player-embedded' : ''}`} onClick={(e) => e.stopPropagation()}>
@@ -173,14 +203,14 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
             </div>
           </div>
           <div className="row gap">
-            <select value={manualLevel} onChange={(e) => changeLevel(Number(e.target.value))} className="select">
+            {video.live ? liveQuality : <select value={manualLevel} onChange={(e) => changeLevel(Number(e.target.value))} className="select">
               <option value={-1}>Auto{current ? ` (${current.height}p)` : ''}</option>
               {stats.levels.map((l, i) => (
                 <option key={i} value={i}>
                   {l.height}p · {fmtBitrate(l.bitrate)}
                 </option>
               ))}
-            </select>
+            </select>}
             <button className="btn" onClick={() => setShowStats((s) => !s)}>Stats</button>
             <button className="btn" onClick={onClose} aria-label="Close player">✕</button>
           </div>
@@ -214,6 +244,7 @@ export default function Player({ client, item: video, progress, onClose, otlpEnd
             </div>
           )}
         </div>
+        {embedded && video.live && liveQuality}
         {error && <div className="player-error" role="alert">{error}</div>}
 
         {!embedded && <footer className="player-footer muted small">

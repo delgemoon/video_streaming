@@ -8,6 +8,7 @@
 
 #include <fstream>
 #include <memory>
+#include <set>
 #include <spdlog/spdlog.h>
 
 namespace vsp {
@@ -31,6 +32,19 @@ bool integer_in_range(const json& value, uint64_t max) {
 }
 
 std::optional<std::string> validate_live_settings(const json& body) {
+    if (body.contains("output_variants")) {
+        if (!body["output_variants"].is_array()) return "output_variants must be an array";
+        std::set<std::pair<unsigned, unsigned>> pairs;
+        for (const auto& v : body["output_variants"]) {
+            if (!v.is_object() || !v.contains("height") || !v.contains("fps") ||
+                !integer_in_range(v["height"], 2160) || !integer_in_range(v["fps"], 60))
+                return "each output variant requires integer height (144..2160) and fps (1..60)";
+            const auto height = v["height"].get<unsigned>(), fps = v["fps"].get<unsigned>();
+            if (height < 144 || height % 2 || fps == 0)
+                return "each output variant requires even height (144..2160) and fps (1..60)";
+            if (!pairs.emplace(height, fps).second) return "output_variants must not contain duplicate height/FPS pairs";
+        }
+    }
     if (body.contains("output_height") &&
         (!integer_in_range(body["output_height"], 2160) ||
          (body["output_height"].get<unsigned>() != 0 &&
@@ -340,6 +354,8 @@ void register_routes(Router& r, App& app) {
         p.rtsp_latency_ms = body.value("rtsp_latency_ms", 200u);
         p.output_height = body.value("output_height", 0u);
         p.output_fps = body.value("output_fps", 0u);
+        if (body.contains("output_variants"))
+            for (const auto& v : body["output_variants"]) p.output_variants.push_back(OutputVariant::from_json(v));
         p.record = body.value("record", true);
         p.enabled = body.value("enabled", true);
         if (body.contains("renditions") && body["renditions"].is_array())
@@ -378,9 +394,12 @@ void register_routes(Router& r, App& app) {
         auto s = app.db.get_live(ctx.params.at("id"));
         if (!s) return JsonResponse::error(http::status::not_found, "live stream not found");
         json body = parse_body(ctx);
+        if (body.contains("name") &&
+            (!body["name"].is_string() || util::trim(body["name"].get<std::string>()).empty()))
+            return JsonResponse::error(http::status::bad_request, "name must be a nonempty string");
         if (app.live && app.live->is_active(s->id) &&
             (body.contains("source_url") || body.contains("rtsp_transport") || body.contains("rtsp_latency_ms") ||
-             body.contains("output_height") || body.contains("output_fps")))
+             body.contains("output_height") || body.contains("output_fps") || body.contains("output_variants")))
             return JsonResponse::error(http::status::conflict, "stop the stream before changing its source or output settings");
         if (auto err = validate_live_settings(body)) return JsonResponse::error(http::status::bad_request, *err);
         if (body.contains("source_url") && s->source_type == "rtsp" &&
@@ -388,6 +407,10 @@ void register_routes(Router& r, App& app) {
             return JsonResponse::error(http::status::bad_request, "source_url must start with rtsp:// or rtsps://");
         if (body.contains("output_height")) s->output_height = body["output_height"].get<unsigned>();
         if (body.contains("output_fps")) s->output_fps = body["output_fps"].get<unsigned>();
+        if (body.contains("output_variants")) {
+            s->output_variants.clear();
+            for (const auto& v : body["output_variants"]) s->output_variants.push_back(OutputVariant::from_json(v));
+        }
         if (body.contains("name")) s->name = util::trim(body["name"].get<std::string>());
         if (body.contains("record")) s->record = body["record"].get<bool>();
         if (body.contains("source_url")) s->source_url = util::trim(body["source_url"].get<std::string>());

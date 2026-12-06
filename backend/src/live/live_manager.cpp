@@ -111,6 +111,7 @@ LiveStream LiveManager::create(const CreateParams& p) {
     s.rtsp_latency_ms = p.rtsp_latency_ms;
     s.output_height = p.output_height;
     s.output_fps = p.output_fps;
+    s.output_variants = p.output_variants;
     s.record = p.record;
     s.renditions = p.renditions;
     s.enabled = s.is_rtsp() && p.enabled;
@@ -203,6 +204,7 @@ std::shared_ptr<LivePipeline> LiveManager::spawn_pipeline(Session& s, const Live
     pc.passthrough = cfg_.live_passthrough;
     pc.output_height = stream.output_height;
     pc.output_fps = stream.output_fps;
+    pc.output_variants = stream.output_variants;
     pc.renditions = stream.renditions.empty() ? cfg_.live_renditions : stream.renditions;
     pc.audio_bitrate_kbps = cfg_.audio_bitrate_kbps;
     pc.encoder = enc_.video;

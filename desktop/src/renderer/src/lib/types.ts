@@ -13,6 +13,7 @@ export interface Rendition {
   kind: 'video' | 'audio'
   width: number
   height: number
+  fps?: number
   bitrate_kbps: number
   measured_bandwidth: number
   measured_avg_bandwidth: number
@@ -186,6 +187,7 @@ export interface LiveStream {
   rtsp_latency_ms: number
   output_height: number
   output_fps: number
+  output_variants?: OutputVariant[]
   enabled: boolean
   reconnects: number
   status: LiveStatus
@@ -211,6 +213,11 @@ export interface LiveStream {
   ingest_server?: string
   active?: boolean
   stats?: LiveStats | null
+}
+
+export interface OutputVariant {
+  height: number
+  fps: number
 }
 
 /** Anything the Player can play: a VOD Video or a LiveStream. */

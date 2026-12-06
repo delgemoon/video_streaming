@@ -168,7 +168,8 @@ void write_master_playlist(const std::filesystem::path& out_dir, const std::vect
         }
         pl += std::format("#EXT-X-STREAM-INF:BANDWIDTH={},AVERAGE-BANDWIDTH={},RESOLUTION={}x{},CODECS=\"{}\"",
                           bw, avg, r.width, r.height, codecs);
-        if (fps > 0) pl += std::format(",FRAME-RATE={:.3f}", fps);
+        const double rendition_fps = r.fps > 0 ? r.fps : fps;
+        if (rendition_fps > 0) pl += std::format(",FRAME-RATE={:.3f}", rendition_fps);
         if (audio) pl += ",AUDIO=\"aac\"";
         pl += std::format("\n{}/index.m3u8\n", r.path);
     }

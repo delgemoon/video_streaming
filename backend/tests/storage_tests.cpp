@@ -28,6 +28,7 @@ BOOST_AUTO_TEST_CASE(video_crud_filtering_and_persistence) {
         probe.width = 1920;
         probe.height = 1080;
         v.renditions = build_renditions(probe, {}, 128);
+        v.renditions[0].fps = 15;
         db.update_video(v);
         auto saved = db.get_video("one");
         BOOST_REQUIRE(saved);
@@ -38,6 +39,7 @@ BOOST_AUTO_TEST_CASE(video_crud_filtering_and_persistence) {
         BOOST_CHECK(saved->has_thumbnail);
         BOOST_CHECK(saved->options.to_json() == v.options.to_json());
         BOOST_CHECK_EQUAL(saved->renditions.size(), v.renditions.size());
+        BOOST_CHECK_EQUAL(saved->renditions[0].fps, 15);
         v.id = "two";
         v.created_at = 200;
         v.status = VideoStatus::Failed;
@@ -141,10 +143,14 @@ BOOST_AUTO_TEST_CASE(model_serialisation_and_status_roundtrips) {
     r.kind = "video";
     r.width = 1280;
     r.height = 720;
+    r.fps = 15;
     r.codecs = "avc1.640028";
     r.path = "v_720p";
     r.measured_bandwidth = 2500000;
     BOOST_CHECK(Rendition::from_json(r.to_json()).to_json() == r.to_json());
+    auto legacy = r.to_json();
+    legacy.erase("fps");
+    BOOST_CHECK_EQUAL(Rendition::from_json(legacy).fps, 0);
     for (auto s : {VideoStatus::Created, VideoStatus::Uploading, VideoStatus::Uploaded, VideoStatus::Queued,
                    VideoStatus::Processing, VideoStatus::Ready, VideoStatus::Failed})
         BOOST_CHECK(video_status_from_string(to_string(s)) == s);

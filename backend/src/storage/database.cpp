@@ -34,7 +34,7 @@ TranscodeOptions TranscodeOptions::from_json(const nlohmann::json& j) {
 
 nlohmann::json Rendition::to_json() const {
     return {{"name", name},   {"kind", kind},
-            {"width", width}, {"height", height},
+            {"width", width}, {"height", height}, {"fps", fps},
             {"bitrate_kbps", bitrate_kbps},
             {"measured_bandwidth", measured_bandwidth},
             {"measured_avg_bandwidth", measured_avg_bandwidth},
@@ -47,12 +47,21 @@ Rendition Rendition::from_json(const nlohmann::json& j) {
     r.kind = j.value("kind", "video");
     r.width = j.value("width", 0);
     r.height = j.value("height", 0);
+    r.fps = j.value("fps", 0.0);
     r.bitrate_kbps = j.value("bitrate_kbps", 0u);
     r.measured_bandwidth = j.value("measured_bandwidth", 0u);
     r.measured_avg_bandwidth = j.value("measured_avg_bandwidth", 0u);
     r.codecs = j.value("codecs", "");
     r.path = j.value("path", "");
     return r;
+}
+
+nlohmann::json OutputVariant::to_json() const {
+    return {{"height", height}, {"fps", fps}};
+}
+
+OutputVariant OutputVariant::from_json(const nlohmann::json& j) {
+    return {j.at("height").get<unsigned>(), j.at("fps").get<unsigned>()};
 }
 
 std::string to_string(VideoStatus s) {
@@ -145,6 +154,11 @@ nlohmann::json LiveStream::to_json() const {
             {"rtsp_latency_ms", rtsp_latency_ms},
             {"output_height", output_height},
             {"output_fps", output_fps},
+            {"output_variants", [&] {
+                auto variants = nlohmann::json::array();
+                for (const auto& v : output_variants) variants.push_back(v.to_json());
+                return variants;
+            }()},
             {"enabled", enabled},
             {"reconnects", reconnects},
             {"status", to_string(status)},
@@ -409,14 +423,16 @@ CREATE TABLE IF NOT EXISTS live_streams (
   enabled INTEGER NOT NULL DEFAULT 0,
   reconnects INTEGER NOT NULL DEFAULT 0,
   output_height INTEGER NOT NULL DEFAULT 0,
-  output_fps INTEGER NOT NULL DEFAULT 0
+  output_fps INTEGER NOT NULL DEFAULT 0,
+  output_variants_json TEXT NOT NULL DEFAULT '[]'
 );
 )sql");
     // additive migration for databases created before RTSP support
     for (const char* col : {"source_type TEXT NOT NULL DEFAULT 'rtmp'", "source_url TEXT NOT NULL DEFAULT ''",
                             "rtsp_transport TEXT NOT NULL DEFAULT 'tcp'", "rtsp_latency_ms INTEGER NOT NULL DEFAULT 200",
                             "enabled INTEGER NOT NULL DEFAULT 0", "reconnects INTEGER NOT NULL DEFAULT 0",
-                            "output_height INTEGER NOT NULL DEFAULT 0", "output_fps INTEGER NOT NULL DEFAULT 0"}) {
+                            "output_height INTEGER NOT NULL DEFAULT 0", "output_fps INTEGER NOT NULL DEFAULT 0",
+                            "output_variants_json TEXT NOT NULL DEFAULT '[]'"}) {
         std::string sql = std::string("ALTER TABLE live_streams ADD COLUMN ") + col;
         char* err = nullptr;
         if (sqlite3_exec(db_, sql.c_str(), nullptr, nullptr, &err) != SQLITE_OK) sqlite3_free(err);   // exists
@@ -540,7 +556,7 @@ namespace {
 constexpr const char* kLiveCols =
     "id,name,stream_key,status,record,renditions_json,current_video_id,last_video_id,publisher,width,height,fps,"
     "video_codec,audio_codec,live_renditions_json,started_at,ended_at,created_at,updated_at,sessions,error,"
-    "source_type,source_url,rtsp_transport,rtsp_latency_ms,enabled,reconnects,output_height,output_fps";
+    "source_type,source_url,rtsp_transport,rtsp_latency_ms,enabled,reconnects,output_height,output_fps,output_variants_json";
 
 LiveStream read_live(Stmt& st) {
     LiveStream s;
@@ -576,6 +592,8 @@ LiveStream read_live(Stmt& st) {
     s.reconnects = static_cast<int>(st.i64(c++));
     s.output_height = static_cast<unsigned>(st.i64(c++));
     s.output_fps = static_cast<unsigned>(st.i64(c++));
+    for (const auto& v : nlohmann::json::parse(st.text(c++)))
+        s.output_variants.push_back(OutputVariant::from_json(v));
     if (s.source_type.empty()) s.source_type = "rtmp";
     if (s.rtsp_transport.empty()) s.rtsp_transport = "tcp";
     return s;
@@ -612,6 +630,9 @@ void bind_live(Stmt& st, const LiveStream& s, int i) {
     st.bind(i++, int64_t{s.reconnects});
     st.bind(i++, int64_t{s.output_height});
     st.bind(i++, int64_t{s.output_fps});
+    auto variants = nlohmann::json::array();
+    for (const auto& v : s.output_variants) variants.push_back(v.to_json());
+    st.bind(i++, variants.dump());
 }
 
 } // namespace
@@ -621,7 +642,7 @@ void Database::insert_live(const LiveStream& s) {
     Stmt st(db_, "INSERT INTO live_streams (id,name,stream_key,status,record,renditions_json,current_video_id,"
                  "last_video_id,publisher,width,height,fps,video_codec,audio_codec,live_renditions_json,started_at,"
                  "ended_at,created_at,updated_at,sessions,error,source_type,source_url,rtsp_transport,rtsp_latency_ms,"
-                 "enabled,reconnects,output_height,output_fps) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                 "enabled,reconnects,output_height,output_fps,output_variants_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     st.bind(1, s.id);
     bind_live(st, s, 2);
     st.step();
@@ -632,9 +653,9 @@ void Database::update_live(const LiveStream& s) {
     Stmt st(db_, "UPDATE live_streams SET name=?,stream_key=?,status=?,record=?,renditions_json=?,current_video_id=?,"
                  "last_video_id=?,publisher=?,width=?,height=?,fps=?,video_codec=?,audio_codec=?,"
                  "live_renditions_json=?,started_at=?,ended_at=?,created_at=?,updated_at=?,sessions=?,error=?,"
-                 "source_type=?,source_url=?,rtsp_transport=?,rtsp_latency_ms=?,enabled=?,reconnects=?,output_height=?,output_fps=? WHERE id=?");
+                 "source_type=?,source_url=?,rtsp_transport=?,rtsp_latency_ms=?,enabled=?,reconnects=?,output_height=?,output_fps=?,output_variants_json=? WHERE id=?");
     bind_live(st, s, 1);
-    st.bind(29, s.id);
+    st.bind(30, s.id);
     st.step();
 }
 

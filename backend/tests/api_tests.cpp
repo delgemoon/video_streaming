@@ -64,6 +64,39 @@ BOOST_FIXTURE_TEST_CASE(live_create_validates_source_and_output, ApiFixture) {
     BOOST_CHECK(db.list_live().empty());
 }
 
+BOOST_FIXTURE_TEST_CASE(live_fixed_variants_validate_persist_and_clear, ApiFixture) {
+    const auto id = camera();
+    const json variants = {{{"height", 360}, {"fps", 10}}, {{"height", 360}, {"fps", 15}},
+                           {{"height", 720}, {"fps", 15}}, {{"height", 720}, {"fps", 30}}};
+    auto created = request(http::verb::post, "/api/live", {{"output_variants", variants}, {"enabled", false}});
+    BOOST_REQUIRE(created.status == http::status::created);
+    BOOST_CHECK(created.body["output_variants"] == variants);
+    auto patched = request(http::verb::patch, "/api/live/" + id, {{"output_variants", variants}});
+    BOOST_REQUIRE(patched.status == http::status::ok);
+    BOOST_CHECK(patched.body["output_variants"] == variants);
+    const json invalid[] = {
+        nullptr, "360p", json::object(), {json::object()},
+        {{{"height", 143}, {"fps", 10}}}, {{{"height", 361}, {"fps", 10}}},
+        {{{"height", 2162}, {"fps", 10}}}, {{{"height", 360}, {"fps", 0}}},
+        {{{"height", 360}, {"fps", 61}}}, {{{"height", 360}, {"fps", 15.5}}},
+        {{{"height", -360}, {"fps", 10}}}, {{{"height", 360}, {"fps", UINT64_MAX}}},
+        {{{"height", "360"}, {"fps", 10}}}, {variants[0], variants[0]}
+    };
+    for (const auto& value : invalid) {
+        BOOST_TEST_CONTEXT(value.dump()) {
+            for (auto method : {http::verb::post, http::verb::patch}) {
+                auto result = request(method, method == http::verb::post ? "/api/live" : "/api/live/" + id,
+                                      {{"output_variants", value}});
+                BOOST_CHECK(result.status == http::status::bad_request);
+            }
+            BOOST_CHECK(db.get_live(id)->to_json()["output_variants"] == variants);
+        }
+    }
+    auto cleared = request(http::verb::patch, "/api/live/" + id, {{"output_variants", json::array()}});
+    BOOST_REQUIRE(cleared.status == http::status::ok);
+    BOOST_CHECK(db.get_live(id)->output_variants.empty());
+}
+
 BOOST_FIXTURE_TEST_CASE(live_create_accepts_transport_sets_and_boundaries, ApiFixture) {
     for (const auto* transport : {"auto", "tcp", "udp", "udp-mcast", "tcp+udp", "udp+tcp", "udp+udp-mcast", "tcp+udp-mcast"}) {
         auto response = request(http::verb::post, "/api/live",
@@ -95,6 +128,15 @@ BOOST_FIXTURE_TEST_CASE(live_patch_validates_before_persisting, ApiFixture) {
     BOOST_CHECK_EQUAL(saved.body["output_height"], 144);
     BOOST_CHECK_EQUAL(saved.body["rtsp_latency_ms"], 0);
     BOOST_CHECK_EQUAL(db.get_live(id)->name, "Updated");
+    for (const auto& name : {json("   "), json(nullptr), json(42)})
+        BOOST_CHECK(request(http::verb::patch, path, {{"name", name}}).status == http::status::bad_request);
+    BOOST_CHECK_EQUAL(db.get_live(id)->name, "Updated");
+    auto renamed = request(http::verb::patch, path, {{"name", "  Entrance  "}});
+    BOOST_REQUIRE(renamed.status == http::status::ok);
+    BOOST_CHECK_EQUAL(db.get_live(id)->name, "Entrance");
+    auto url = request(http::verb::patch, path, {{"source_url", "rtsp://new-camera/stream"}});
+    BOOST_REQUIRE(url.status == http::status::ok);
+    BOOST_CHECK_EQUAL(db.get_live(id)->source_url, "rtsp://new-camera/stream");
 }
 
 BOOST_FIXTURE_TEST_CASE(live_listing_key_rotation_and_delete, ApiFixture) {

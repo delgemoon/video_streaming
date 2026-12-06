@@ -9,6 +9,10 @@ import react from '@vitejs/plugin-react'
 let server
 let SystemMetrics
 let PlaybackGrid
+let selectLiveLevel
+let VariantSettings
+let StreamSettings
+let Player
 before(async () => {
   server = await createServer({
     configFile: false,
@@ -19,8 +23,29 @@ before(async () => {
   })
   SystemMetrics = (await server.ssrLoadModule('/src/components/SystemMetrics.tsx')).default
   PlaybackGrid = (await server.ssrLoadModule('/src/components/PlaybackGrid.tsx')).default
+  selectLiveLevel = (await server.ssrLoadModule('/src/lib/live-quality.ts')).selectLiveLevel
+  VariantSettings = (await server.ssrLoadModule('/src/components/Live.tsx')).VariantSettings
+  StreamSettings = (await server.ssrLoadModule('/src/components/Live.tsx')).StreamSettings
+  Player = (await server.ssrLoadModule('/src/components/Player.tsx')).default
 })
 after(async () => { await server?.close() })
+
+test('running stream keeps name editable while URL and output settings require stopping', () => {
+  const stream = {
+    id: 'camera', name: 'Lobby', record: false, source_type: 'rtsp',
+    rtsp_transport: 'tcp', rtsp_latency_ms: 200, output_height: 0, output_fps: 0
+  }
+  for (const active of [true, false]) {
+    const html = renderToStaticMarkup(createElement(StreamSettings, {
+      stream, active, client: {}, onRefresh: () => {}
+    }))
+    assert.match(html, /<input value="Lobby"/)
+    assert.ok(html.indexOf('<input value="Lobby"') < html.indexOf('<fieldset'))
+    assert.match(html, /Replace RTSP URL/)
+    assert.match(html, active ? /<fieldset disabled="" / : /<fieldset class=/)
+    assert.ok(html.includes(active ? 'Save name' : 'Save settings'))
+  }
+})
 
 const sample = {
   process_cpu_percent: 125,
@@ -75,4 +100,42 @@ test('Live resources precede stream controls and the playback grid', () => {
   assert.ok(metrics > html.indexOf('<h1>Live</h1>'))
   assert.ok(metrics < html.indexOf('Add a live stream'))
   assert.ok(metrics < html.indexOf('class="playback-grid"'))
+})
+
+test('live quality chooses real pairs, retains compatible choices and resets global Auto', () => {
+  const levels = [
+    { height: 360, frameRate: 10 }, { height: 360, frameRate: 15 },
+    { height: 720, frameRate: 15 }, { height: 720, frameRate: 30 }
+  ]
+  assert.equal(selectLiveLevel(levels, 1, 'height', 720), 2)
+  assert.equal(selectLiveLevel(levels, 2, 'height', 360), 1)
+  assert.equal(selectLiveLevel(levels, 0, 'frameRate', 30), 3)
+  assert.equal(selectLiveLevel(levels, 3, 'height', 360), 0)
+  assert.equal(selectLiveLevel(levels, -1, 'frameRate', 15), 1)
+  for (const dimension of ['height', 'frameRate'])
+    assert.equal(selectLiveLevel(levels, 3, dimension, -1), -1)
+  assert.equal(selectLiveLevel([], -1, 'height', 720), -1)
+  assert.equal(selectLiveLevel(levels, 1, 'height', 1080), -1)
+})
+
+test('fixed variant editor exposes pairs and encoder cost', () => {
+  const html = renderToStaticMarkup(createElement(VariantSettings, {
+    variants: [{ height: 360, fps: 10 }, { height: 360, fps: 15 }], onChange: () => {}
+  }))
+  assert.match(html, /360p \/ 10 FPS/)
+  assert.match(html, /360p \/ 15 FPS/)
+  assert.match(html, /own H.264 encoder/)
+  assert.match(html, /override the single-output/)
+})
+
+test('live selectors appear in grid and full player, VOD keeps its quality control', () => {
+  const item = { id: 'camera', title: 'Camera', playback_url: '/hls/master.m3u8', live: true, renditions: [] }
+  for (const embedded of [true, false]) {
+    const html = renderToStaticMarkup(createElement(Player, { client: { url: (s) => s }, item, embedded, onClose: () => {} }))
+    assert.match(html, /aria-label="Camera resolution"/)
+    assert.match(html, /aria-label="Camera FPS"/)
+    assert.ok(html.indexOf('Auto FPS') > (embedded ? html.indexOf('</video>') : -1))
+  }
+  const vod = renderToStaticMarkup(createElement(Player, { client: { url: (s) => s }, item: { ...item, live: false }, onClose: () => {} }))
+  assert.doesNotMatch(vod, /Auto FPS/)
 })
