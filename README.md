@@ -81,6 +81,47 @@ npm ci && npm run dev                               # Electron, connects to http
 
 If `npm: command not found` after setup, Node was installed via nvm which only loads in new shells: open a new terminal or `source ~/.nvm/nvm.sh`.
 
+### Optional ONNX Runtime GPU dependency
+
+The backend can be built with ONNX Runtime available for future inference code. This
+does **not** implement YOLO inference or enable GPU processing by itself. The default
+build remains unchanged. The following setup is for Linux x86-64 with a compatible
+NVIDIA driver; it installs CUDA and cuDNN libraries locally, not system-wide.
+
+From the repository root:
+
+```bash
+mkdir -p backend/build/onnxruntime
+curl -fL -o backend/build/onnxruntime-gpu.nupkg \
+  https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.22.1/microsoft.ml.onnxruntime.gpu.linux.1.22.1.nupkg
+unzip -o backend/build/onnxruntime-gpu.nupkg \
+  'buildTransitive/native/include/*' 'runtimes/linux-x64/native/*' -d backend/build/onnxruntime
+ln -sfn libonnxruntime.so backend/build/onnxruntime/runtimes/linux-x64/native/libonnxruntime.so.1
+python3 -m venv backend/build/onnxruntime-venv
+env -u PYTHONPATH backend/build/onnxruntime-venv/bin/python -m pip install -r backend/requirements-onnxruntime-cuda.txt
+
+cmake -S backend -B backend/build-onnx -G Ninja \
+  -DVSP_ENABLE_ONNXRUNTIME=ON -DVSP_ONNXRUNTIME_ROOT="$PWD/backend/build/onnxruntime"
+cmake --build backend/build-onnx
+ctest --test-dir backend/build-onnx --output-on-failure
+```
+
+In each shell that runs an ONNX-enabled executable, expose the locally installed
+libraries before starting it:
+
+```bash
+for lib in backend/build/onnxruntime-venv/lib/python*/site-packages/nvidia/*/lib; do
+  export LD_LIBRARY_PATH="$PWD/$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+done
+export LD_LIBRARY_PATH="$PWD/backend/build/onnxruntime/runtimes/linux-x64/native:$LD_LIBRARY_PATH"
+backend/build-onnx/vsp-server --data-dir ./data
+```
+
+These paths are relative to the repository root. See the [ONNX Runtime CUDA
+requirements](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#requirements)
+for driver and library compatibility. The package and virtual environment are build
+outputs; deleting `backend/build/` removes them.
+
 If startup reports **`Electron uninstall`**, the Electron binary or its `path.txt` marker
 is missing. From `desktop/`, install the updated locked dependencies and verify the runtime:
 

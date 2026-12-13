@@ -23,6 +23,30 @@ find_package(nlohmann_json 3.10 REQUIRED)
 find_package(spdlog REQUIRED)
 find_package(Threads REQUIRED)
 
+option(VSP_ENABLE_ONNXRUNTIME "Enable the ONNX Runtime GPU dependency" OFF)
+set(VSP_ONNXRUNTIME_ROOT "" CACHE PATH "Root of the extracted ONNX Runtime GPU package")
+if(VSP_ENABLE_ONNXRUNTIME)
+  if(NOT VSP_ONNXRUNTIME_ROOT)
+    message(FATAL_ERROR "Set VSP_ONNXRUNTIME_ROOT to the extracted ONNX Runtime GPU package")
+  endif()
+  find_path(_vsp_onnxruntime_include_dir onnxruntime_cxx_api.h
+    HINTS "${VSP_ONNXRUNTIME_ROOT}/buildTransitive/native/include"
+          "${VSP_ONNXRUNTIME_ROOT}/include"
+    NO_DEFAULT_PATH NO_CACHE REQUIRED)
+  find_library(_vsp_onnxruntime_library onnxruntime
+    HINTS "${VSP_ONNXRUNTIME_ROOT}/runtimes/linux-x64/native"
+          "${VSP_ONNXRUNTIME_ROOT}/lib"
+    NO_DEFAULT_PATH NO_CACHE REQUIRED)
+  get_filename_component(_vsp_onnxruntime_library_dir "${_vsp_onnxruntime_library}" DIRECTORY)
+  if(NOT EXISTS "${_vsp_onnxruntime_library_dir}/libonnxruntime_providers_cuda.so")
+    message(FATAL_ERROR "ONNX Runtime CUDA provider not found next to ${_vsp_onnxruntime_library}")
+  endif()
+  add_library(onnxruntime::onnxruntime SHARED IMPORTED)
+  set_target_properties(onnxruntime::onnxruntime PROPERTIES
+    IMPORTED_LOCATION "${_vsp_onnxruntime_library}"
+    INTERFACE_INCLUDE_DIRECTORIES "${_vsp_onnxruntime_include_dir}")
+endif()
+
 option(VSP_ENABLE_COVERAGE "Instrument backend code for gcov coverage (GCC only)" OFF)
 if(VSP_ENABLE_COVERAGE)
   if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -73,6 +97,9 @@ target_link_libraries(vsp_core PUBLIC
   spdlog::spdlog
   Threads::Threads
   ${CMAKE_DL_LIBS})
+if(VSP_ENABLE_ONNXRUNTIME)
+  target_link_libraries(vsp_core PUBLIC onnxruntime::onnxruntime)
+endif()
 target_compile_definitions(vsp_core PUBLIC
   SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE
   BOOST_ASIO_NO_DEPRECATED
@@ -84,6 +111,10 @@ target_link_libraries(vsp-server PRIVATE vsp_core)
 
 add_executable(vsp-probe tools/probe_main.cpp)
 target_link_libraries(vsp-probe PRIVATE vsp_core)
+if(VSP_ENABLE_ONNXRUNTIME)
+  add_executable(vsp-yolo-smoke tools/yolo_smoke.cpp)
+  target_link_libraries(vsp-yolo-smoke PRIVATE vsp_core onnxruntime::onnxruntime)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
